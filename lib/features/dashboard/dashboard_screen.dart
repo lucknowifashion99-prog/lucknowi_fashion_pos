@@ -7,6 +7,7 @@ import '../../providers/staff_provider.dart';
 
 import '../reports/report_screen.dart';
 import '../purchase/purchase_screen.dart';
+import '../purchase/purchase_return_screen.dart';
 import '../master/product/product_screen.dart';
 import '../master/master_screen.dart';
 import '../sales/billing_screen.dart';
@@ -359,6 +360,31 @@ class DashboardScreen extends StatelessWidget {
                                 builder: (_) =>
                                 const AdminGuard(
                                   child: PurchaseScreen(),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+
+                      // =============================================
+                      // PURCHASE RETURN
+                      // ADMIN ONLY
+                      // =============================================
+
+                      if (isAdmin)
+                        menuCard(
+                          context,
+                          'Purchase Return',
+                          Icons.assignment_return,
+                          Colors.deepOrange,
+                              () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                const AdminGuard(
+                                  child:
+                                  PurchaseReturnScreen(),
                                 ),
                               ),
                             );

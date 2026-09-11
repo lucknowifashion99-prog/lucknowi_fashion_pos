@@ -17,6 +17,7 @@ import 'providers/purchase_provider.dart';
 import 'providers/report_provider.dart';
 import 'providers/cart_provider.dart';
 import 'providers/staff_provider.dart';
+import 'providers/purchase_return_provider.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -99,6 +100,14 @@ void main() {
 
         ChangeNotifierProvider<PurchaseProvider>(
           create: (_) => PurchaseProvider(),
+        ),
+
+        // =====================================================
+        // PURCHASE RETURN
+        // =====================================================
+
+        ChangeNotifierProvider<PurchaseReturnProvider>(
+          create: (_) => PurchaseReturnProvider(),
         ),
 
         // =====================================================

@@ -57,7 +57,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 9,
+      version: 10,
       onConfigure: _onConfigure,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
@@ -102,8 +102,13 @@ class DatabaseHelper {
     await _createSalesReturnsTable(db);
     await _createSalesReturnItemsTable(db);
 
+    // PURCHASE
     await _createPurchasesTable(db);
     await _createPurchaseItemsTable(db);
+
+    // PURCHASE RETURN
+    await _createPurchaseReturnsTable(db);
+    await _createPurchaseReturnItemsTable(db);
   }
 
   // =========================================================
@@ -115,7 +120,6 @@ class DatabaseHelper {
       int oldVersion,
       int newVersion,
       ) async {
-
     // =======================================================
     // VERSION 5
     // SALES
@@ -190,6 +194,16 @@ class DatabaseHelper {
     if (oldVersion < 9) {
       await _createSalesReturnsTable(db);
       await _createSalesReturnItemsTable(db);
+    }
+
+    // =======================================================
+    // VERSION 10
+    // PURCHASE RETURN
+    // =======================================================
+
+    if (oldVersion < 10) {
+      await _createPurchaseReturnsTable(db);
+      await _createPurchaseReturnItemsTable(db);
     }
   }
 
@@ -599,6 +613,95 @@ class DatabaseHelper {
         FOREIGN KEY(purchaseId)
           REFERENCES purchases(id)
           ON DELETE CASCADE,
+
+        FOREIGN KEY(variantId)
+          REFERENCES product_variants(id)
+      )
+    ''');
+  }
+
+  // =========================================================
+  // PURCHASE RETURNS
+  // =========================================================
+
+  Future<void> _createPurchaseReturnsTable(
+      Database db,
+      ) async {
+    await db.execute('''
+      CREATE TABLE purchase_returns(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+        returnNumber TEXT NOT NULL UNIQUE,
+
+        purchaseId INTEGER NOT NULL,
+
+        supplierId INTEGER,
+
+        staffId INTEGER,
+
+        totalAmount REAL NOT NULL DEFAULT 0,
+
+        refundMethod TEXT NOT NULL DEFAULT 'Cash',
+
+        reason TEXT,
+
+        createdAt TEXT NOT NULL,
+
+        FOREIGN KEY(purchaseId)
+          REFERENCES purchases(id)
+          ON DELETE CASCADE,
+
+        FOREIGN KEY(supplierId)
+          REFERENCES suppliers(id)
+          ON DELETE SET NULL,
+
+        FOREIGN KEY(staffId)
+          REFERENCES staff(id)
+          ON DELETE SET NULL
+      )
+    ''');
+  }
+
+  // =========================================================
+  // PURCHASE RETURN ITEMS
+  // =========================================================
+
+  Future<void> _createPurchaseReturnItemsTable(
+      Database db,
+      ) async {
+    await db.execute('''
+      CREATE TABLE purchase_return_items(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+        returnId INTEGER NOT NULL,
+
+        purchaseItemId INTEGER NOT NULL,
+
+        variantId INTEGER NOT NULL,
+
+        productName TEXT NOT NULL,
+
+        color TEXT,
+        size TEXT,
+        sku TEXT,
+        barcode TEXT,
+
+        quantity INTEGER NOT NULL,
+
+        purchasePrice REAL NOT NULL DEFAULT 0,
+
+        gst REAL NOT NULL DEFAULT 0,
+
+        discount REAL NOT NULL DEFAULT 0,
+
+        total REAL NOT NULL DEFAULT 0,
+
+        FOREIGN KEY(returnId)
+          REFERENCES purchase_returns(id)
+          ON DELETE CASCADE,
+
+        FOREIGN KEY(purchaseItemId)
+          REFERENCES purchase_items(id),
 
         FOREIGN KEY(variantId)
           REFERENCES product_variants(id)
