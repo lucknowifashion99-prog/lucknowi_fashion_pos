@@ -1,16 +1,18 @@
-import 'package:flutter/material.dart';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/customer.dart';
 import '../../models/sale.dart';
 import '../../models/sale_item.dart';
 import '../returns/sales_return_screen.dart';
 
-class BillPreview extends StatelessWidget {
+class BillPreview extends StatefulWidget {
   final Sale sale;
   final List<SaleItem> items;
   final Customer? customer;
@@ -23,13 +25,140 @@ class BillPreview extends StatelessWidget {
   });
 
   @override
+  State<BillPreview> createState() => _BillPreviewState();
+}
+
+class _BillPreviewState extends State<BillPreview> {
+  // =========================================================
+  // SHOP SETTINGS
+  // =========================================================
+
+  String _shopName = 'Lucknowi Fashion';
+  String _shopMobile = '';
+  String _shopAddress = '';
+  String _shopInstagram = 'lucknowi_fashion99';
+  String _shopGstin = '';
+  String _shopBillFooter = 'Thank You! Visit Again';
+
+  // =========================================================
+  // BILL SETTINGS
+  // =========================================================
+
+  bool _showGst = true;
+  bool _showSku = true;
+  bool _showBarcode = true;
+  bool _showCustomerDetails = true;
+
+  String _returnPolicy =
+      'Return accepted within 24 hours of purchase.';
+
+  String _exchangePolicy =
+      'Exchange accepted within 7 days of purchase.';
+
+  bool _settingsLoaded = false;
+
+  Sale get sale => widget.sale;
+  List<SaleItem> get items => widget.items;
+  Customer? get customer => widget.customer;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAllSettings();
+  }
+
+  // =========================================================
+  // LOAD ALL SETTINGS
+  // =========================================================
+
+  Future<void> _loadAllSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    if (!mounted) return;
+
+    setState(() {
+      // -------------------------
+      // SHOP SETTINGS
+      // -------------------------
+
+      final shopName =
+          prefs.getString('shop_name')?.trim() ?? '';
+
+      final mobile =
+          prefs.getString('shop_mobile')?.trim() ?? '';
+
+      final address =
+          prefs.getString('shop_address')?.trim() ?? '';
+
+      final instagram =
+          prefs.getString('shop_instagram')?.trim() ?? '';
+
+      final gstin =
+          prefs.getString('shop_gstin')?.trim() ?? '';
+
+      final footer =
+          prefs.getString('shop_bill_footer')?.trim() ?? '';
+
+      _shopName =
+      shopName.isNotEmpty ? shopName : 'Lucknowi Fashion';
+
+      _shopMobile = mobile;
+      _shopAddress = address;
+
+      _shopInstagram = instagram.isNotEmpty
+          ? instagram
+          : 'lucknowi_fashion99';
+
+      _shopGstin = gstin;
+
+      _shopBillFooter = footer.isNotEmpty
+          ? footer
+          : 'Thank You! Visit Again';
+
+      // -------------------------
+      // BILL SETTINGS
+      // -------------------------
+
+      _showGst =
+          prefs.getBool('bill_show_gst') ?? true;
+
+      _showSku =
+          prefs.getBool('bill_show_sku') ?? true;
+
+      _showBarcode =
+          prefs.getBool('bill_show_barcode') ?? true;
+
+      _showCustomerDetails =
+          prefs.getBool('bill_show_customer_details') ?? true;
+
+      _returnPolicy =
+          prefs.getString('bill_return_policy') ??
+              'Return accepted within 24 hours of purchase.';
+
+      _exchangePolicy =
+          prefs.getString('bill_exchange_policy') ??
+              'Exchange accepted within 7 days of purchase.';
+
+      _settingsLoaded = true;
+    });
+  }
+
+  // =========================================================
+  // BUILD
+  // =========================================================
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Bill Preview'),
         centerTitle: true,
       ),
-      body: SingleChildScrollView(
+      body: !_settingsLoaded
+          ? const Center(
+        child: CircularProgressIndicator(),
+      )
+          : SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Center(
           child: ConstrainedBox(
@@ -51,22 +180,83 @@ class BillPreview extends StatelessWidget {
                     Center(
                       child: Column(
                         children: [
-                          const Text(
-                            'LUCKNOWI FASHION',
-                            style: TextStyle(
+                          Text(
+                            _shopName.toUpperCase(),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
                               fontSize: 24,
                               fontWeight:
                               FontWeight.bold,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Fashion & Lifestyle',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.grey,
+
+                          if (_hasText(_shopMobile)) ...[
+                            const SizedBox(height: 5),
+                            Text(
+                              'Mobile: $_shopMobile',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color:
+                                Colors.grey.shade700,
+                              ),
                             ),
-                          ),
+                          ],
+
+                          if (_hasText(_shopAddress)) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              _shopAddress,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color:
+                                Colors.grey.shade700,
+                              ),
+                            ),
+                          ],
+
+                          // INSTAGRAM
+                          if (_hasText(_shopInstagram)) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment:
+                              MainAxisAlignment.center,
+                              children: [
+                                Image.asset(
+                                  'assets/images/instagram_logo.png',
+                                  width: 20,
+                                  height: 20,
+                                  fit: BoxFit.contain,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  _instagramText,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color:
+                                    Colors.grey.shade700,
+                                    fontWeight:
+                                    FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+
+                          if (_hasText(_shopGstin)) ...[
+                            const SizedBox(height: 5),
+                            Text(
+                              'GSTIN: $_shopGstin',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color:
+                                Colors.grey.shade700,
+                              ),
+                            ),
+                          ],
+
                           const SizedBox(height: 12),
                           const Divider(),
                         ],
@@ -141,73 +331,78 @@ class BillPreview extends StatelessWidget {
                     // CUSTOMER
                     // =================================================
 
-                    const Text(
-                      'CUSTOMER',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight:
-                        FontWeight.bold,
-                        color: Colors.grey,
-                      ),
-                    ),
-
-                    const SizedBox(height: 6),
-
-                    Container(
-                      width: double.infinity,
-                      padding:
-                      const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color:
-                          Colors.grey.shade300,
+                    if (_showCustomerDetails) ...[
+                      const Text(
+                        'CUSTOMER',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight:
+                          FontWeight.bold,
+                          color: Colors.grey,
                         ),
-                        borderRadius:
-                        BorderRadius.circular(8),
                       ),
-                      child: Column(
-                        crossAxisAlignment:
-                        CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            customer?.name ??
-                                'Walk-in Customer',
-                            style:
-                            const TextStyle(
-                              fontWeight:
-                              FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                          if (_hasText(
-                            customer?.phone,
-                          )) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              'Phone: ${customer!.phone}',
-                            ),
-                          ],
-                          if (_hasText(
-                            customer?.email,
-                          )) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              'Email: ${customer!.email}',
-                            ),
-                          ],
-                          if (_hasText(
-                            customer?.address,
-                          )) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              'Address: ${customer!.address}',
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
 
-                    const SizedBox(height: 20),
+                      const SizedBox(height: 6),
+
+                      Container(
+                        width: double.infinity,
+                        padding:
+                        const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color:
+                            Colors.grey.shade300,
+                          ),
+                          borderRadius:
+                          BorderRadius.circular(8),
+                        ),
+                        child: Column(
+                          crossAxisAlignment:
+                          CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              customer?.name ??
+                                  'Walk-in Customer',
+                              style:
+                              const TextStyle(
+                                fontWeight:
+                                FontWeight.bold,
+                                fontSize: 16,
+                              ),
+                            ),
+
+                            if (_hasText(
+                              customer?.phone,
+                            )) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Phone: ${customer!.phone}',
+                              ),
+                            ],
+
+                            if (_hasText(
+                              customer?.email,
+                            )) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Email: ${customer!.email}',
+                              ),
+                            ],
+
+                            if (_hasText(
+                              customer?.address,
+                            )) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                'Address: ${customer!.address}',
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
+                    ],
 
                     // =================================================
                     // ITEMS
@@ -263,8 +458,7 @@ class BillPreview extends StatelessWidget {
                                     style:
                                     TextStyle(
                                       fontWeight:
-                                      FontWeight
-                                          .bold,
+                                      FontWeight.bold,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -274,13 +468,11 @@ class BillPreview extends StatelessWidget {
                                   child: Text(
                                     'QTY',
                                     textAlign:
-                                    TextAlign
-                                        .center,
+                                    TextAlign.center,
                                     style:
                                     TextStyle(
                                       fontWeight:
-                                      FontWeight
-                                          .bold,
+                                      FontWeight.bold,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -290,13 +482,11 @@ class BillPreview extends StatelessWidget {
                                   child: Text(
                                     'PRICE',
                                     textAlign:
-                                    TextAlign
-                                        .right,
+                                    TextAlign.right,
                                     style:
                                     TextStyle(
                                       fontWeight:
-                                      FontWeight
-                                          .bold,
+                                      FontWeight.bold,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -306,13 +496,11 @@ class BillPreview extends StatelessWidget {
                                   child: Text(
                                     'TOTAL',
                                     textAlign:
-                                    TextAlign
-                                        .right,
+                                    TextAlign.right,
                                     style:
                                     TextStyle(
                                       fontWeight:
-                                      FontWeight
-                                          .bold,
+                                      FontWeight.bold,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -320,6 +508,7 @@ class BillPreview extends StatelessWidget {
                               ],
                             ),
                           ),
+
                           ...items.asMap().entries.map(
                                 (entry) {
                               return _itemRow(
@@ -348,6 +537,7 @@ class BillPreview extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
+
                         Container(
                           padding:
                           const EdgeInsets
@@ -358,8 +548,9 @@ class BillPreview extends StatelessWidget {
                           decoration:
                           BoxDecoration(
                             borderRadius:
-                            BorderRadius
-                                .circular(20),
+                            BorderRadius.circular(
+                              20,
+                            ),
                             color:
                             Colors.grey.shade200,
                           ),
@@ -372,7 +563,9 @@ class BillPreview extends StatelessWidget {
                             ),
                           ),
                         ),
+
                         const Spacer(),
+
                         const Text(
                           'PAID',
                           style: TextStyle(
@@ -397,12 +590,13 @@ class BillPreview extends StatelessWidget {
                       sale.subtotal,
                     ),
 
-                    const SizedBox(height: 6),
-
-                    _summaryRow(
-                      'GST',
-                      sale.gst,
-                    ),
+                    if (_showGst) ...[
+                      const SizedBox(height: 6),
+                      _summaryRow(
+                        'GST',
+                        sale.gst,
+                      ),
+                    ],
 
                     const SizedBox(height: 6),
 
@@ -437,11 +631,11 @@ class BillPreview extends StatelessWidget {
                         borderRadius:
                         BorderRadius.circular(8),
                       ),
-                      child: const Column(
+                      child: Column(
                         crossAxisAlignment:
                         CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          const Text(
                             'TERMS & CONDITIONS',
                             style: TextStyle(
                               fontWeight:
@@ -449,19 +643,23 @@ class BillPreview extends StatelessWidget {
                               fontSize: 12,
                             ),
                           ),
-                          SizedBox(height: 8),
+
+                          const SizedBox(height: 8),
+
                           Text(
-                            '1. Return: Return accepted within 24 hours of purchase.',
+                            '1. $_returnPolicy',
                             style:
-                            TextStyle(
+                            const TextStyle(
                               fontSize: 12,
                             ),
                           ),
-                          SizedBox(height: 4),
+
+                          const SizedBox(height: 4),
+
                           Text(
-                            '2. Exchange: Exchange accepted within 7 days of purchase.',
+                            '2. $_exchangePolicy',
                             style:
-                            TextStyle(
+                            const TextStyle(
                               fontSize: 12,
                             ),
                           ),
@@ -475,37 +673,28 @@ class BillPreview extends StatelessWidget {
                     // FOOTER
                     // =================================================
 
-                    const Center(
-                      child: Column(
-                        children: [
-                          Text(
-                            'Thank You!',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight:
-                              FontWeight.bold,
-                            ),
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            'Visit Again',
-                            style: TextStyle(
-                              color: Colors.grey,
-                            ),
-                          ),
-                        ],
+                    Center(
+                      child: Text(
+                        _shopBillFooter,
+                        textAlign:
+                        TextAlign.center,
+                        style:
+                        const TextStyle(
+                          fontSize: 18,
+                          fontWeight:
+                          FontWeight.bold,
+                        ),
                       ),
                     ),
 
                     const SizedBox(height: 24),
 
                     // =================================================
-                    // RETURN + PRINT + DONE
+                    // BUTTONS
                     // =================================================
 
                     Row(
                       children: [
-                        // RETURN
                         Expanded(
                           child: SizedBox(
                             height: 48,
@@ -547,16 +736,13 @@ class BillPreview extends StatelessWidget {
 
                         const SizedBox(width: 8),
 
-                        // PRINT
                         Expanded(
                           child: SizedBox(
                             height: 48,
                             child:
                             ElevatedButton.icon(
                               onPressed: () {
-                                _printBill(
-                                  context,
-                                );
+                                _printBill(context);
                               },
                               icon: const Icon(
                                 Icons.print,
@@ -574,7 +760,6 @@ class BillPreview extends StatelessWidget {
 
                         const SizedBox(width: 8),
 
-                        // DONE
                         Expanded(
                           child: SizedBox(
                             height: 48,
@@ -611,7 +796,7 @@ class BillPreview extends StatelessWidget {
   }
 
   // =========================================================
-  // PRINT BILL
+  // PRINT
   // =========================================================
 
   Future<void> _printBill(
@@ -632,9 +817,7 @@ class BillPreview extends StatelessWidget {
       ScaffoldMessenger.of(context)
           .showSnackBar(
         SnackBar(
-          content: Text(
-            'Print failed: $e',
-          ),
+          content: Text('Print failed: $e'),
           backgroundColor: Colors.red,
         ),
       );
@@ -648,35 +831,125 @@ class BillPreview extends StatelessWidget {
   Future<Uint8List> _buildPdf() async {
     final document = pw.Document();
 
+    final logoData = await rootBundle.load(
+      'assets/images/instagram_logo.png',
+    );
+
+    final instagramLogo = pw.MemoryImage(
+      logoData.buffer.asUint8List(),
+    );
+
     document.addPage(
       pw.MultiPage(
-        pageFormat:
-        PdfPageFormat.a4,
-        margin:
-        const pw.EdgeInsets.all(32),
-        build:
-            (pw.Context context) {
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (pw.Context context) {
           return [
+            // =================================================
+            // SHOP HEADER
+            // =================================================
+
             pw.Center(
               child: pw.Column(
                 children: [
                   pw.Text(
-                    'LUCKNOWI FASHION',
+                    _shopName.toUpperCase(),
+                    textAlign: pw.TextAlign.center,
                     style: pw.TextStyle(
                       fontSize: 22,
                       fontWeight:
                       pw.FontWeight.bold,
                     ),
                   ),
-                  pw.SizedBox(height: 4),
-                  pw.Text(
-                    'Fashion & Lifestyle',
-                    style: pw.TextStyle(
-                      fontSize: 11,
-                      color:
-                      PdfColors.grey700,
+
+                  if (_hasText(_shopMobile))
+                    pw.Padding(
+                      padding:
+                      const pw.EdgeInsets.only(
+                        top: 4,
+                      ),
+                      child: pw.Text(
+                        'Mobile: $_shopMobile',
+                        textAlign:
+                        pw.TextAlign.center,
+                        style:
+                        const pw.TextStyle(
+                          fontSize: 9,
+                          color:
+                          PdfColors.grey700,
+                        ),
+                      ),
                     ),
-                  ),
+
+                  if (_hasText(_shopAddress))
+                    pw.Padding(
+                      padding:
+                      const pw.EdgeInsets.only(
+                        top: 3,
+                      ),
+                      child: pw.Text(
+                        _shopAddress,
+                        textAlign:
+                        pw.TextAlign.center,
+                        style:
+                        const pw.TextStyle(
+                          fontSize: 9,
+                          color:
+                          PdfColors.grey700,
+                        ),
+                      ),
+                    ),
+
+                  // INSTAGRAM
+                  if (_hasText(_shopInstagram))
+                    pw.Padding(
+                      padding:
+                      const pw.EdgeInsets.only(
+                        top: 5,
+                      ),
+                      child: pw.Row(
+                        mainAxisAlignment:
+                        pw.MainAxisAlignment
+                            .center,
+                        children: [
+                          pw.Image(
+                            instagramLogo,
+                            width: 14,
+                            height: 14,
+                          ),
+                          pw.SizedBox(width: 5),
+                          pw.Text(
+                            _instagramText,
+                            style:
+                            const pw.TextStyle(
+                              fontSize: 9,
+                              color:
+                              PdfColors.grey700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  if (_hasText(_shopGstin))
+                    pw.Padding(
+                      padding:
+                      const pw.EdgeInsets.only(
+                        top: 4,
+                      ),
+                      child: pw.Text(
+                        'GSTIN: $_shopGstin',
+                        textAlign:
+                        pw.TextAlign.center,
+                        style:
+                        const pw.TextStyle(
+                          fontSize: 9,
+                          color:
+                          PdfColors.grey700,
+                        ),
+                      ),
+                    ),
+
                   pw.SizedBox(height: 10),
                   pw.Divider(),
                 ],
@@ -685,61 +958,55 @@ class BillPreview extends StatelessWidget {
 
             pw.SizedBox(height: 12),
 
+            // =================================================
+            // BILL DETAILS
+            // =================================================
+
             pw.Row(
               mainAxisAlignment:
               pw.MainAxisAlignment
                   .spaceBetween,
               crossAxisAlignment:
-              pw.CrossAxisAlignment
-                  .start,
+              pw.CrossAxisAlignment.start,
               children: [
                 pw.Column(
                   crossAxisAlignment:
-                  pw.CrossAxisAlignment
-                      .start,
+                  pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
                       'BILL NUMBER',
-                      style:
-                      pw.TextStyle(
+                      style: pw.TextStyle(
                         fontSize: 9,
                         color:
-                        PdfColors
-                            .grey700,
+                        PdfColors.grey700,
                         fontWeight:
-                        pw.FontWeight
-                            .bold,
+                        pw.FontWeight.bold,
                       ),
                     ),
                     pw.SizedBox(height: 3),
                     pw.Text(
                       sale.billNumber,
-                      style:
-                      pw.TextStyle(
+                      style: pw.TextStyle(
                         fontSize: 11,
                         fontWeight:
-                        pw.FontWeight
-                            .bold,
+                        pw.FontWeight.bold,
                       ),
                     ),
                   ],
                 ),
+
                 pw.Column(
                   crossAxisAlignment:
-                  pw.CrossAxisAlignment
-                      .end,
+                  pw.CrossAxisAlignment.end,
                   children: [
                     pw.Text(
                       'DATE',
-                      style:
-                      pw.TextStyle(
+                      style: pw.TextStyle(
                         fontSize: 9,
                         color:
-                        PdfColors
-                            .grey700,
+                        PdfColors.grey700,
                         fontWeight:
-                        pw.FontWeight
-                            .bold,
+                        pw.FontWeight.bold,
                       ),
                     ),
                     pw.SizedBox(height: 3),
@@ -759,94 +1026,106 @@ class BillPreview extends StatelessWidget {
 
             pw.SizedBox(height: 16),
 
-            pw.Text(
-              'CUSTOMER',
-              style: pw.TextStyle(
-                fontSize: 10,
-                color:
-                PdfColors.grey700,
-                fontWeight:
-                pw.FontWeight.bold,
-              ),
-            ),
+            // =================================================
+            // CUSTOMER
+            // =================================================
 
-            pw.SizedBox(height: 5),
-
-            pw.Container(
-              width: double.infinity,
-              padding:
-              const pw.EdgeInsets.all(10),
-              decoration:
-              pw.BoxDecoration(
-                border: pw.Border.all(
+            if (_showCustomerDetails) ...[
+              pw.Text(
+                'CUSTOMER',
+                style: pw.TextStyle(
+                  fontSize: 10,
                   color:
-                  PdfColors.grey300,
+                  PdfColors.grey700,
+                  fontWeight:
+                  pw.FontWeight.bold,
                 ),
               ),
-              child: pw.Column(
-                crossAxisAlignment:
-                pw.CrossAxisAlignment
-                    .start,
-                children: [
-                  pw.Text(
-                    customer?.name ??
-                        'Walk-in Customer',
-                    style: pw.TextStyle(
-                      fontSize: 12,
-                      fontWeight:
-                      pw.FontWeight.bold,
-                    ),
-                  ),
-                  if (_hasText(
-                    customer?.phone,
-                  ))
-                    pw.Padding(
-                      padding:
-                      const pw.EdgeInsets
-                          .only(top: 3),
-                      child: pw.Text(
-                        'Phone: ${customer!.phone}',
-                        style:
-                        const pw.TextStyle(
-                          fontSize: 9,
-                        ),
-                      ),
-                    ),
-                  if (_hasText(
-                    customer?.email,
-                  ))
-                    pw.Padding(
-                      padding:
-                      const pw.EdgeInsets
-                          .only(top: 3),
-                      child: pw.Text(
-                        'Email: ${customer!.email}',
-                        style:
-                        const pw.TextStyle(
-                          fontSize: 9,
-                        ),
-                      ),
-                    ),
-                  if (_hasText(
-                    customer?.address,
-                  ))
-                    pw.Padding(
-                      padding:
-                      const pw.EdgeInsets
-                          .only(top: 3),
-                      child: pw.Text(
-                        'Address: ${customer!.address}',
-                        style:
-                        const pw.TextStyle(
-                          fontSize: 9,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
 
-            pw.SizedBox(height: 16),
+              pw.SizedBox(height: 5),
+
+              pw.Container(
+                width: double.infinity,
+                padding:
+                const pw.EdgeInsets.all(10),
+                decoration:
+                pw.BoxDecoration(
+                  border: pw.Border.all(
+                    color:
+                    PdfColors.grey300,
+                  ),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment:
+                  pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      customer?.name ??
+                          'Walk-in Customer',
+                      style: pw.TextStyle(
+                        fontSize: 12,
+                        fontWeight:
+                        pw.FontWeight.bold,
+                      ),
+                    ),
+
+                    if (_hasText(
+                      customer?.phone,
+                    ))
+                      pw.Padding(
+                        padding:
+                        const pw.EdgeInsets
+                            .only(top: 3),
+                        child: pw.Text(
+                          'Phone: ${customer!.phone}',
+                          style:
+                          const pw.TextStyle(
+                            fontSize: 9,
+                          ),
+                        ),
+                      ),
+
+                    if (_hasText(
+                      customer?.email,
+                    ))
+                      pw.Padding(
+                        padding:
+                        const pw.EdgeInsets
+                            .only(top: 3),
+                        child: pw.Text(
+                          'Email: ${customer!.email}',
+                          style:
+                          const pw.TextStyle(
+                            fontSize: 9,
+                          ),
+                        ),
+                      ),
+
+                    if (_hasText(
+                      customer?.address,
+                    ))
+                      pw.Padding(
+                        padding:
+                        const pw.EdgeInsets
+                            .only(top: 3),
+                        child: pw.Text(
+                          'Address: ${customer!.address}',
+                          style:
+                          const pw.TextStyle(
+                            fontSize: 9,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+
+              pw.SizedBox(height: 16),
+            ],
+
+            // =================================================
+            // ITEMS
+            // =================================================
 
             pw.Table(
               border:
@@ -855,14 +1134,10 @@ class BillPreview extends StatelessWidget {
                 PdfColors.grey300,
               ),
               columnWidths: {
-                0: const pw.FlexColumnWidth(
-                    4),
-                1: const pw.FlexColumnWidth(
-                    1),
-                2: const pw.FlexColumnWidth(
-                    2),
-                3: const pw.FlexColumnWidth(
-                    2),
+                0: const pw.FlexColumnWidth(4),
+                1: const pw.FlexColumnWidth(1),
+                2: const pw.FlexColumnWidth(2),
+                3: const pw.FlexColumnWidth(2),
               },
               children: [
                 pw.TableRow(
@@ -896,31 +1171,27 @@ class BillPreview extends StatelessWidget {
                     ),
                   ],
                 ),
+
                 ...items.map(
                       (item) {
                     return pw.TableRow(
                       children: [
-                        _pdfItemCell(
-                          item,
-                        ),
+                        _pdfItemCell(item),
                         _pdfCell(
                           '${item.quantity}',
                           align:
-                          pw.TextAlign
-                              .center,
+                          pw.TextAlign.center,
                         ),
                         _pdfCell(
                           'Rs. ${item.sellingPrice.toStringAsFixed(2)}',
                           align:
-                          pw.TextAlign
-                              .right,
+                          pw.TextAlign.right,
                         ),
                         _pdfCell(
                           'Rs. ${item.total.toStringAsFixed(2)}',
                           bold: true,
                           align:
-                          pw.TextAlign
-                              .right,
+                          pw.TextAlign.right,
                         ),
                       ],
                     );
@@ -931,6 +1202,10 @@ class BillPreview extends StatelessWidget {
 
             pw.SizedBox(height: 16),
 
+            // =================================================
+            // PAYMENT
+            // =================================================
+
             pw.Row(
               mainAxisAlignment:
               pw.MainAxisAlignment
@@ -938,22 +1213,18 @@ class BillPreview extends StatelessWidget {
               children: [
                 pw.Text(
                   'Payment Method: ${sale.paymentMethod}',
-                  style:
-                  pw.TextStyle(
+                  style: pw.TextStyle(
                     fontSize: 10,
                     fontWeight:
-                    pw.FontWeight
-                        .bold,
+                    pw.FontWeight.bold,
                   ),
                 ),
                 pw.Text(
                   'PAID',
-                  style:
-                  pw.TextStyle(
+                  style: pw.TextStyle(
                     fontSize: 10,
                     fontWeight:
-                    pw.FontWeight
-                        .bold,
+                    pw.FontWeight.bold,
                     color:
                     PdfColors.green,
                   ),
@@ -964,14 +1235,21 @@ class BillPreview extends StatelessWidget {
             pw.SizedBox(height: 12),
             pw.Divider(),
 
+            // =================================================
+            // SUMMARY
+            // =================================================
+
             _pdfSummaryRow(
               'Subtotal',
               sale.subtotal,
             ),
-            _pdfSummaryRow(
-              'GST',
-              sale.gst,
-            ),
+
+            if (_showGst)
+              _pdfSummaryRow(
+                'GST',
+                sale.gst,
+              ),
+
             _pdfSummaryRow(
               'Discount',
               sale.discount,
@@ -987,6 +1265,10 @@ class BillPreview extends StatelessWidget {
 
             pw.SizedBox(height: 18),
 
+            // =================================================
+            // TERMS
+            // =================================================
+
             pw.Container(
               width: double.infinity,
               padding:
@@ -1000,8 +1282,7 @@ class BillPreview extends StatelessWidget {
               ),
               child: pw.Column(
                 crossAxisAlignment:
-                pw.CrossAxisAlignment
-                    .start,
+                pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text(
                     'TERMS & CONDITIONS',
@@ -1009,21 +1290,24 @@ class BillPreview extends StatelessWidget {
                     pw.TextStyle(
                       fontSize: 9,
                       fontWeight:
-                      pw.FontWeight
-                          .bold,
+                      pw.FontWeight.bold,
                     ),
                   ),
+
                   pw.SizedBox(height: 6),
+
                   pw.Text(
-                    '1. Return: Return accepted within 24 hours of purchase.',
+                    '1. $_returnPolicy',
                     style:
                     const pw.TextStyle(
                       fontSize: 8,
                     ),
                   ),
+
                   pw.SizedBox(height: 3),
+
                   pw.Text(
-                    '2. Exchange: Exchange accepted within 7 days of purchase.',
+                    '2. $_exchangePolicy',
                     style:
                     const pw.TextStyle(
                       fontSize: 8,
@@ -1035,31 +1319,20 @@ class BillPreview extends StatelessWidget {
 
             pw.SizedBox(height: 22),
 
+            // =================================================
+            // FOOTER
+            // =================================================
+
             pw.Center(
-              child: pw.Column(
-                children: [
-                  pw.Text(
-                    'Thank You!',
-                    style:
-                    pw.TextStyle(
-                      fontSize: 14,
-                      fontWeight:
-                      pw.FontWeight
-                          .bold,
-                    ),
-                  ),
-                  pw.SizedBox(height: 3),
-                  pw.Text(
-                    'Visit Again',
-                    style:
-                    pw.TextStyle(
-                      fontSize: 9,
-                      color:
-                      PdfColors
-                          .grey700,
-                    ),
-                  ),
-                ],
+              child: pw.Text(
+                _shopBillFooter,
+                textAlign:
+                pw.TextAlign.center,
+                style: pw.TextStyle(
+                  fontSize: 14,
+                  fontWeight:
+                  pw.FontWeight.bold,
+                ),
               ),
             ),
           ];
@@ -1103,14 +1376,11 @@ class BillPreview extends StatelessWidget {
   pw.Widget _pdfItemCell(
       SaleItem item,
       ) {
-    final name =
-    _buildItemName(item);
-
     final details = <String>[
-      name,
-      if (_hasText(item.sku))
+      _buildItemName(item),
+      if (_showSku && _hasText(item.sku))
         'SKU: ${item.sku}',
-      if (_hasText(item.barcode))
+      if (_showBarcode && _hasText(item.barcode))
         'Barcode: ${item.barcode}',
     ];
 
@@ -1119,8 +1389,7 @@ class BillPreview extends StatelessWidget {
       const pw.EdgeInsets.all(6),
       child: pw.Column(
         crossAxisAlignment:
-        pw.CrossAxisAlignment
-            .start,
+        pw.CrossAxisAlignment.start,
         children: [
           pw.Text(
             details.first,
@@ -1130,6 +1399,7 @@ class BillPreview extends StatelessWidget {
               pw.FontWeight.bold,
             ),
           ),
+
           for (final detail
           in details.skip(1))
             pw.Text(
@@ -1222,8 +1492,7 @@ class BillPreview extends StatelessWidget {
             flex: 4,
             child: Column(
               crossAxisAlignment:
-              CrossAxisAlignment
-                  .start,
+              CrossAxisAlignment.start,
               children: [
                 Text(
                   itemName,
@@ -1234,29 +1503,32 @@ class BillPreview extends StatelessWidget {
                     fontSize: 13,
                   ),
                 ),
-                if (_hasText(item.sku))
+
+                if (_showSku &&
+                    _hasText(item.sku))
                   Text(
                     'SKU: ${item.sku}',
                     style: TextStyle(
                       fontSize: 10,
-                      color: Colors
-                          .grey.shade600,
+                      color:
+                      Colors.grey.shade600,
                     ),
                   ),
-                if (_hasText(
-                  item.barcode,
-                ))
+
+                if (_showBarcode &&
+                    _hasText(item.barcode))
                   Text(
                     'Barcode: ${item.barcode}',
                     style: TextStyle(
                       fontSize: 10,
-                      color: Colors
-                          .grey.shade600,
+                      color:
+                      Colors.grey.shade600,
                     ),
                   ),
               ],
             ),
           ),
+
           Expanded(
             flex: 2,
             child: Text(
@@ -1270,6 +1542,7 @@ class BillPreview extends StatelessWidget {
               ),
             ),
           ),
+
           Expanded(
             flex: 2,
             child: Text(
@@ -1278,6 +1551,7 @@ class BillPreview extends StatelessWidget {
               TextAlign.right,
             ),
           ),
+
           Expanded(
             flex: 2,
             child: Text(
@@ -1319,7 +1593,7 @@ class BillPreview extends StatelessWidget {
   }
 
   // =========================================================
-  // SUMMARY ROW
+  // SUMMARY
   // =========================================================
 
   Widget _summaryRow(
@@ -1355,6 +1629,16 @@ class BillPreview extends StatelessWidget {
   }
 
   // =========================================================
+  // INSTAGRAM TEXT
+  // =========================================================
+
+  String get _instagramText {
+    return _shopInstagram.startsWith('@')
+        ? _shopInstagram
+        : '@$_shopInstagram';
+  }
+
+  // =========================================================
   // TEXT CHECK
   // =========================================================
 
@@ -1364,7 +1648,7 @@ class BillPreview extends StatelessWidget {
   }
 
   // =========================================================
-  // DATE FORMAT
+  // DATE
   // =========================================================
 
   String _formatDate(

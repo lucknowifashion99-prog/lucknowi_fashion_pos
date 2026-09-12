@@ -7,6 +7,8 @@ import '../../providers/purchase_provider.dart';
 import '../../providers/staff_provider.dart';
 import '../../repositories/purchase_return_repository.dart';
 
+import 'purchase_return_history_screen.dart';
+
 class PurchaseReturnScreen extends StatefulWidget {
   const PurchaseReturnScreen({super.key});
 
@@ -617,6 +619,32 @@ class _PurchaseReturnScreenState
           'Purchase Return',
         ),
         actions: [
+          // =====================================================
+          // RETURN HISTORY
+          // =====================================================
+
+          IconButton(
+            onPressed: _loading
+                ? null
+                : () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                  const PurchaseReturnHistoryScreen(),
+                ),
+              );
+            },
+            icon: const Icon(
+              Icons.history,
+            ),
+            tooltip: 'Return History',
+          ),
+
+          // =====================================================
+          // REFRESH
+          // =====================================================
+
           IconButton(
             onPressed:
             _loading

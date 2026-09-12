@@ -26,6 +26,15 @@ class DatabaseHelper {
   }
 
   // =========================================================
+  // RESET DATABASE INSTANCE
+  // IMPORTANT FOR RESTORE
+  // =========================================================
+
+  static void resetDatabaseInstance() {
+    _database = null;
+  }
+
+  // =========================================================
   // INIT DATABASE
   // =========================================================
 
@@ -120,31 +129,19 @@ class DatabaseHelper {
       int oldVersion,
       int newVersion,
       ) async {
-    // =======================================================
     // VERSION 5
-    // SALES
-    // =======================================================
-
     if (oldVersion < 5) {
       await _createSalesTable(db);
       await _createSaleItemsTable(db);
     }
 
-    // =======================================================
     // VERSION 6
-    // PURCHASE
-    // =======================================================
-
     if (oldVersion < 6) {
       await _createPurchasesTable(db);
       await _createPurchaseItemsTable(db);
     }
 
-    // =======================================================
     // VERSION 7
-    // STAFF-WISE SALES
-    // =======================================================
-
     if (oldVersion < 7) {
       final columns = await db.rawQuery(
         'PRAGMA table_info(sales)',
@@ -163,11 +160,7 @@ class DatabaseHelper {
       }
     }
 
-    // =======================================================
     // VERSION 8
-    // ENSURE STAFF ID EXISTS
-    // =======================================================
-
     if (oldVersion < 8) {
       final columns = await db.rawQuery(
         'PRAGMA table_info(sales)',
@@ -186,21 +179,13 @@ class DatabaseHelper {
       }
     }
 
-    // =======================================================
     // VERSION 9
-    // SALES RETURN
-    // =======================================================
-
     if (oldVersion < 9) {
       await _createSalesReturnsTable(db);
       await _createSalesReturnItemsTable(db);
     }
 
-    // =======================================================
     // VERSION 10
-    // PURCHASE RETURN
-    // =======================================================
-
     if (oldVersion < 10) {
       await _createPurchaseReturnsTable(db);
       await _createPurchaseReturnItemsTable(db);

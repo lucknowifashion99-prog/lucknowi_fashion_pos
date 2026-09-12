@@ -13,6 +13,7 @@ import '../master/master_screen.dart';
 import '../sales/billing_screen.dart';
 import '../sales/sales_history_screen.dart';
 import '../staff/staff_screen.dart';
+import '../settings/settings_screen.dart';
 
 import '../../screens/printer_screen.dart';
 
@@ -45,7 +46,9 @@ class DashboardScreen extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 30,
-                backgroundColor: color.withValues(alpha: 0.15),
+                backgroundColor: color.withValues(
+                  alpha: 0.15,
+                ),
                 child: Icon(
                   icon,
                   color: color,
@@ -125,7 +128,8 @@ class DashboardScreen extends StatelessWidget {
                             Text(
                               staff?.name ?? 'Staff',
                               style: const TextStyle(
-                                fontWeight: FontWeight.bold,
+                                fontWeight:
+                                FontWeight.bold,
                                 fontSize: 16,
                               ),
                             ),
@@ -133,7 +137,8 @@ class DashboardScreen extends StatelessWidget {
                             Text(
                               staff?.username ?? '',
                               style: TextStyle(
-                                color: Colors.grey.shade600,
+                                color:
+                                Colors.grey.shade600,
                                 fontSize: 13,
                               ),
                             ),
@@ -144,18 +149,22 @@ class DashboardScreen extends StatelessWidget {
                                 color: isAdmin
                                     ? Colors.deepPurple
                                     : Colors.blue,
-                                fontWeight: FontWeight.bold,
+                                fontWeight:
+                                FontWeight.bold,
                               ),
                             ),
                           ],
                         ),
                       ),
                     ),
+
                     const PopupMenuDivider(),
+
                     const PopupMenuItem<String>(
                       value: 'logout',
                       child: ListTile(
-                        contentPadding: EdgeInsets.zero,
+                        contentPadding:
+                        EdgeInsets.zero,
                         leading: Icon(
                           Icons.logout,
                           color: Colors.red,
@@ -164,7 +173,8 @@ class DashboardScreen extends StatelessWidget {
                           'Logout',
                           style: TextStyle(
                             color: Colors.red,
-                            fontWeight: FontWeight.bold,
+                            fontWeight:
+                            FontWeight.bold,
                           ),
                         ),
                       ),
@@ -190,16 +200,19 @@ class DashboardScreen extends StatelessWidget {
                 Card(
                   elevation: 2,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius:
+                    BorderRadius.circular(18),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding:
+                    const EdgeInsets.all(16),
                     child: Row(
                       children: [
                         CircleAvatar(
                           radius: 28,
                           backgroundColor: isAdmin
-                              ? Colors.deepPurple.withValues(
+                              ? Colors.deepPurple
+                              .withValues(
                             alpha: 0.12,
                           )
                               : Colors.blue.withValues(
@@ -207,7 +220,8 @@ class DashboardScreen extends StatelessWidget {
                           ),
                           child: Icon(
                             isAdmin
-                                ? Icons.admin_panel_settings
+                                ? Icons
+                                .admin_panel_settings
                                 : Icons.person,
                             color: isAdmin
                                 ? Colors.deepPurple
@@ -215,24 +229,34 @@ class DashboardScreen extends StatelessWidget {
                             size: 30,
                           ),
                         ),
+
                         const SizedBox(width: 14),
+
                         Expanded(
                           child: Column(
                             crossAxisAlignment:
                             CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Welcome, ${staff?.name ?? 'Staff'}',
-                                style: const TextStyle(
+                                'Welcome, '
+                                    '${staff?.name ?? 'Staff'}',
+                                style:
+                                const TextStyle(
                                   fontSize: 18,
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight:
+                                  FontWeight.bold,
                                 ),
                               ),
+
                               const SizedBox(height: 4),
+
                               Text(
-                                '${staff?.role ?? 'Staff'} • @${staff?.username ?? ''}',
+                                '${staff?.role ?? 'Staff'}'
+                                    ' • '
+                                    '@${staff?.username ?? ''}',
                                 style: TextStyle(
-                                  color: Colors.grey.shade600,
+                                  color:
+                                  Colors.grey.shade600,
                                 ),
                               ),
                             ],
@@ -335,7 +359,8 @@ class DashboardScreen extends StatelessWidget {
                               MaterialPageRoute(
                                 builder: (_) =>
                                 const AdminGuard(
-                                  child: MasterScreen(),
+                                  child:
+                                  MasterScreen(),
                                 ),
                               ),
                             );
@@ -359,7 +384,8 @@ class DashboardScreen extends StatelessWidget {
                               MaterialPageRoute(
                                 builder: (_) =>
                                 const AdminGuard(
-                                  child: PurchaseScreen(),
+                                  child:
+                                  PurchaseScreen(),
                                 ),
                               ),
                             );
@@ -408,7 +434,8 @@ class DashboardScreen extends StatelessWidget {
                               MaterialPageRoute(
                                 builder: (_) =>
                                 const AdminGuard(
-                                  child: ReportScreen(),
+                                  child:
+                                  ReportScreen(),
                                 ),
                               ),
                             );
@@ -453,7 +480,8 @@ class DashboardScreen extends StatelessWidget {
                               MaterialPageRoute(
                                 builder: (_) =>
                                 const AdminGuard(
-                                  child: StaffScreen(),
+                                  child:
+                                  StaffScreen(),
                                 ),
                               ),
                             );
@@ -470,14 +498,15 @@ class DashboardScreen extends StatelessWidget {
                           context,
                           'Settings',
                           Icons.settings,
-                          Colors.grey,
+                          Colors.blueGrey,
                               () {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
                                 builder: (_) =>
                                 const AdminGuard(
-                                  child: SettingsScreen(),
+                                  child:
+                                  SettingsScreen(),
                                 ),
                               ),
                             );
@@ -545,230 +574,5 @@ class DashboardScreen extends StatelessWidget {
         );
       },
     );
-  }
-}
-
-// =============================================================
-// SETTINGS SCREEN
-// =============================================================
-
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Settings',
-        ),
-        centerTitle: true,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // =================================================
-          // SHOP SETTINGS
-          // =================================================
-
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(
-                child: Icon(
-                  Icons.store,
-                ),
-              ),
-              title: const Text(
-                'Shop Settings',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              subtitle: const Text(
-                'Shop name, mobile number and address',
-              ),
-              trailing: const Icon(
-                Icons.chevron_right,
-              ),
-              onTap: () {
-                _showComingSoon(
-                  context,
-                  'Shop Settings',
-                );
-              },
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // =================================================
-          // PRINTER SETTINGS
-          // =================================================
-
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(
-                child: Icon(
-                  Icons.print,
-                ),
-              ),
-              title: const Text(
-                'Printer Settings',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              subtitle: const Text(
-                'Bluetooth thermal printer',
-              ),
-              trailing: const Icon(
-                Icons.chevron_right,
-              ),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                    const PrinterScreen(),
-                  ),
-                );
-              },
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // =================================================
-          // BILL SETTINGS
-          // =================================================
-
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(
-                child: Icon(
-                  Icons.receipt_long,
-                ),
-              ),
-              title: const Text(
-                'Bill Settings',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              subtitle: const Text(
-                'Receipt and billing options',
-              ),
-              trailing: const Icon(
-                Icons.chevron_right,
-              ),
-              onTap: () {
-                _showComingSoon(
-                  context,
-                  'Bill Settings',
-                );
-              },
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // =================================================
-          // DATABASE
-          // =================================================
-
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(
-                child: Icon(
-                  Icons.storage,
-                ),
-              ),
-              title: const Text(
-                'Database',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              subtitle: const Text(
-                'Local database information',
-              ),
-              trailing: const Icon(
-                Icons.chevron_right,
-              ),
-              onTap: () {
-                _showComingSoon(
-                  context,
-                  'Database Settings',
-                );
-              },
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // =================================================
-          // ABOUT
-          // =================================================
-
-          Card(
-            child: ListTile(
-              leading: const CircleAvatar(
-                child: Icon(
-                  Icons.info_outline,
-                ),
-              ),
-              title: const Text(
-                'About',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              subtitle: const Text(
-                'Lucknowi Fashion POS',
-              ),
-              trailing: const Icon(
-                Icons.chevron_right,
-              ),
-              onTap: () {
-                showAboutDialog(
-                  context: context,
-                  applicationName:
-                  'Lucknowi Fashion POS',
-                  applicationVersion: '1.0.0',
-                  applicationIcon: const Icon(
-                    Icons.store,
-                    size: 40,
-                  ),
-                  children: const [
-                    Text(
-                      'Professional billing and inventory management system for Lucknowi Fashion.',
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // =========================================================
-  // COMING SOON
-  // =========================================================
-
-  static void _showComingSoon(
-      BuildContext context,
-      String title,
-      ) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            '$title - jaldi add karenge.',
-          ),
-        ),
-      );
   }
 }
