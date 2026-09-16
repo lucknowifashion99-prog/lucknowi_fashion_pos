@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "998210493835",
+    "project_id": "lucknowi-fashion-pos",
+    "storage_bucket": "lucknowi-fashion-pos.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:998210493835:android:8f8e5414c020ec649fe38e",
+        "android_client_info": {
+          "package_name": "com.lucknowifashion.lucknowi_fashion_pos"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAY5gC7a_xdoebX47OC1yWnpBwaHA-pGPc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

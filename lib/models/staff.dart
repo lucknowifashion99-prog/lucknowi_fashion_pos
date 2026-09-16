@@ -7,6 +7,10 @@ class Staff {
   final bool isActive;
   final String createdAt;
 
+  // Firebase / OTP fields
+  final String? phoneNumber;
+  final String? firebaseUid;
+
   Staff({
     this.id,
     required this.name,
@@ -15,6 +19,8 @@ class Staff {
     required this.role,
     this.isActive = true,
     required this.createdAt,
+    this.phoneNumber,
+    this.firebaseUid,
   });
 
   Map<String, dynamic> toMap() {
@@ -26,18 +32,25 @@ class Staff {
       'role': role,
       'isActive': isActive ? 1 : 0,
       'createdAt': createdAt,
+      'phoneNumber': phoneNumber,
+      'firebaseUid': firebaseUid,
     };
   }
 
   factory Staff.fromMap(Map<String, dynamic> map) {
     return Staff(
-      id: map['id'] as int?,
+      id: map['id'] is num
+          ? (map['id'] as num).toInt()
+          : int.tryParse(map['id']?.toString() ?? ''),
       name: map['name']?.toString() ?? '',
       username: map['username']?.toString() ?? '',
       password: map['password']?.toString() ?? '',
       role: map['role']?.toString() ?? 'Staff',
-      isActive: (map['isActive'] ?? 1) == 1,
+      isActive: map['isActive'] == 1 ||
+          map['isActive'] == true,
       createdAt: map['createdAt']?.toString() ?? '',
+      phoneNumber: map['phoneNumber']?.toString(),
+      firebaseUid: map['firebaseUid']?.toString(),
     );
   }
 
@@ -49,6 +62,8 @@ class Staff {
     String? role,
     bool? isActive,
     String? createdAt,
+    String? phoneNumber,
+    String? firebaseUid,
   }) {
     return Staff(
       id: id ?? this.id,
@@ -58,6 +73,8 @@ class Staff {
       role: role ?? this.role,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
+      phoneNumber: phoneNumber ?? this.phoneNumber,
+      firebaseUid: firebaseUid ?? this.firebaseUid,
     );
   }
 }

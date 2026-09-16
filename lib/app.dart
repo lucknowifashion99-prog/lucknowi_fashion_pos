@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'features/auth/login_screen.dart';
+import 'features/auth/welcome_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'providers/staff_provider.dart';
 import 'theme/app_theme.dart';
@@ -33,24 +34,12 @@ class _AppStartScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Consumer<StaffProvider>(
-      builder: (
-          context,
-          staffProvider,
-          child,
-          ) {
-        // =======================================================
-        // LOGGED IN
-        // =======================================================
-
+      builder: (context, staffProvider, child) {
         if (staffProvider.isLoggedIn) {
           return const DashboardScreen();
         }
 
-        // =======================================================
-        // NOT LOGGED IN
-        // =======================================================
-
-        return const LoginScreen();
+        return const WelcomeScreen();
       },
     );
   }

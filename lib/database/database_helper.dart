@@ -66,7 +66,11 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 10,
+
+      // IMPORTANT:
+      // Version 10 -> Version 11
+      version: 11,
+
       onConfigure: _onConfigure,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
@@ -129,19 +133,31 @@ class DatabaseHelper {
       int oldVersion,
       int newVersion,
       ) async {
+    // =======================================================
     // VERSION 5
+    // SALES
+    // =======================================================
+
     if (oldVersion < 5) {
       await _createSalesTable(db);
       await _createSaleItemsTable(db);
     }
 
+    // =======================================================
     // VERSION 6
+    // PURCHASE
+    // =======================================================
+
     if (oldVersion < 6) {
       await _createPurchasesTable(db);
       await _createPurchaseItemsTable(db);
     }
 
+    // =======================================================
     // VERSION 7
+    // STAFF-WISE SALES
+    // =======================================================
+
     if (oldVersion < 7) {
       final columns = await db.rawQuery(
         'PRAGMA table_info(sales)',
@@ -160,7 +176,11 @@ class DatabaseHelper {
       }
     }
 
+    // =======================================================
     // VERSION 8
+    // ENSURE STAFF ID EXISTS
+    // =======================================================
+
     if (oldVersion < 8) {
       final columns = await db.rawQuery(
         'PRAGMA table_info(sales)',
@@ -179,16 +199,63 @@ class DatabaseHelper {
       }
     }
 
+    // =======================================================
     // VERSION 9
+    // SALES RETURN
+    // =======================================================
+
     if (oldVersion < 9) {
       await _createSalesReturnsTable(db);
       await _createSalesReturnItemsTable(db);
     }
 
+    // =======================================================
     // VERSION 10
+    // PURCHASE RETURN
+    // =======================================================
+
     if (oldVersion < 10) {
       await _createPurchaseReturnsTable(db);
       await _createPurchaseReturnItemsTable(db);
+    }
+
+    // =======================================================
+    // VERSION 11
+    // FIREBASE STAFF AUTH
+    // =======================================================
+
+    if (oldVersion < 11) {
+      final columns = await db.rawQuery(
+        'PRAGMA table_info(staff)',
+      );
+
+      final hasPhoneNumber = columns.any(
+            (column) =>
+        column['name']?.toString() ==
+            'phoneNumber',
+      );
+
+      final hasFirebaseUid = columns.any(
+            (column) =>
+        column['name']?.toString() ==
+            'firebaseUid',
+      );
+
+      // Add phoneNumber only if it doesn't exist
+      if (!hasPhoneNumber) {
+        await db.execute('''
+          ALTER TABLE staff
+          ADD COLUMN phoneNumber TEXT
+        ''');
+      }
+
+      // Add firebaseUid only if it doesn't exist
+      if (!hasFirebaseUid) {
+        await db.execute('''
+          ALTER TABLE staff
+          ADD COLUMN firebaseUid TEXT
+        ''');
+      }
     }
   }
 
@@ -306,12 +373,22 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE staff(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+
         name TEXT NOT NULL,
+
         username TEXT NOT NULL UNIQUE,
+
         password TEXT NOT NULL,
+
         role TEXT NOT NULL DEFAULT 'Staff',
+
         isActive INTEGER NOT NULL DEFAULT 1,
-        createdAt TEXT NOT NULL
+
+        createdAt TEXT NOT NULL,
+
+        phoneNumber TEXT,
+
+        firebaseUid TEXT
       )
     ''');
   }
@@ -326,14 +403,23 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE products(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+
         name TEXT NOT NULL,
+
         categoryId INTEGER NOT NULL,
+
         brandId INTEGER,
+
         department TEXT,
+
         hsn TEXT,
+
         gst REAL DEFAULT 0,
+
         description TEXT,
+
         createdAt TEXT NOT NULL,
+
         updatedAt TEXT NOT NULL,
 
         FOREIGN KEY(categoryId)
@@ -355,15 +441,25 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE product_variants(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+
         productId INTEGER NOT NULL,
+
         sku TEXT NOT NULL UNIQUE,
+
         barcode TEXT NOT NULL UNIQUE,
+
         color TEXT NOT NULL,
+
         size TEXT NOT NULL,
+
         purchasePrice REAL NOT NULL,
+
         sellingPrice REAL NOT NULL,
+
         stock INTEGER NOT NULL DEFAULT 0,
+
         image TEXT,
+
         isActive INTEGER NOT NULL DEFAULT 1,
 
         FOREIGN KEY(productId)
@@ -383,6 +479,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE sales(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+
         billNumber TEXT NOT NULL UNIQUE,
 
         customerId INTEGER,
@@ -390,11 +487,15 @@ class DatabaseHelper {
         staffId INTEGER,
 
         subtotal REAL NOT NULL DEFAULT 0,
+
         discount REAL NOT NULL DEFAULT 0,
+
         gst REAL NOT NULL DEFAULT 0,
+
         grandTotal REAL NOT NULL DEFAULT 0,
 
         paymentMethod TEXT NOT NULL,
+
         paymentStatus TEXT NOT NULL DEFAULT 'Paid',
 
         createdAt TEXT NOT NULL,
@@ -420,22 +521,31 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE sale_items(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+
         saleId INTEGER NOT NULL,
+
         variantId INTEGER NOT NULL,
 
         productName TEXT NOT NULL,
+
         color TEXT,
+
         size TEXT,
+
         sku TEXT,
+
         barcode TEXT,
 
         quantity INTEGER NOT NULL,
 
         purchasePrice REAL NOT NULL DEFAULT 0,
+
         sellingPrice REAL NOT NULL DEFAULT 0,
 
         gst REAL NOT NULL DEFAULT 0,
+
         discount REAL NOT NULL DEFAULT 0,
+
         total REAL NOT NULL DEFAULT 0,
 
         FOREIGN KEY(saleId)
@@ -510,8 +620,11 @@ class DatabaseHelper {
         productName TEXT NOT NULL,
 
         color TEXT,
+
         size TEXT,
+
         sku TEXT,
+
         barcode TEXT,
 
         quantity INTEGER NOT NULL,
@@ -547,16 +660,21 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE purchases(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+
         invoiceNumber TEXT NOT NULL UNIQUE,
 
         supplierId INTEGER,
 
         subtotal REAL NOT NULL DEFAULT 0,
+
         discount REAL NOT NULL DEFAULT 0,
+
         gst REAL NOT NULL DEFAULT 0,
+
         grandTotal REAL NOT NULL DEFAULT 0,
 
         paymentMethod TEXT NOT NULL DEFAULT 'Cash',
+
         paymentStatus TEXT NOT NULL DEFAULT 'Paid',
 
         createdAt TEXT NOT NULL,
@@ -578,13 +696,19 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE purchase_items(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+
         purchaseId INTEGER NOT NULL,
+
         variantId INTEGER NOT NULL,
 
         productName TEXT NOT NULL,
+
         color TEXT,
+
         size TEXT,
+
         sku TEXT,
+
         barcode TEXT,
 
         quantity INTEGER NOT NULL,
@@ -592,7 +716,9 @@ class DatabaseHelper {
         purchasePrice REAL NOT NULL DEFAULT 0,
 
         gst REAL NOT NULL DEFAULT 0,
+
         discount REAL NOT NULL DEFAULT 0,
+
         total REAL NOT NULL DEFAULT 0,
 
         FOREIGN KEY(purchaseId)
@@ -667,8 +793,11 @@ class DatabaseHelper {
         productName TEXT NOT NULL,
 
         color TEXT,
+
         size TEXT,
+
         sku TEXT,
+
         barcode TEXT,
 
         quantity INTEGER NOT NULL,

@@ -22,6 +22,35 @@ class _StaffScreenState extends State<StaffScreen> {
   }
 
   // =========================================================
+  // PHONE NUMBER FORMAT
+  // =========================================================
+
+  String _formatPhoneNumber(String value) {
+    String phone = value.trim();
+
+    // Remove spaces, hyphens and brackets
+    phone = phone.replaceAll(RegExp(r'[\s\-\(\)]'), '');
+
+    // 10 digit number -> +91
+    if (RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
+      return '+91$phone';
+    }
+
+    // Already +91
+    if (RegExp(r'^\+91[6-9]\d{9}$').hasMatch(phone)) {
+      return phone;
+    }
+
+    return phone;
+  }
+
+  bool _isValidPhone(String value) {
+    final phone = _formatPhoneNumber(value);
+
+    return RegExp(r'^\+91[6-9]\d{9}$').hasMatch(phone);
+  }
+
+  // =========================================================
   // ADD / EDIT STAFF
   // =========================================================
 
@@ -42,14 +71,17 @@ class _StaffScreenState extends State<StaffScreen> {
       text: staff?.password ?? '',
     );
 
+    final phoneController = TextEditingController(
+      text: staff?.phoneNumber ?? '',
+    );
+
     String selectedRole = staff?.role ?? 'Staff';
 
     try {
       await showDialog(
         context: context,
         builder: (dialogContext) {
-          final formKey =
-          GlobalKey<FormState>();
+          final formKey = GlobalKey<FormState>();
 
           bool obscurePassword = true;
 
@@ -60,38 +92,33 @@ class _StaffScreenState extends State<StaffScreen> {
                 ) {
               return AlertDialog(
                 title: Text(
-                  isEdit
-                      ? 'Edit Staff'
-                      : 'Add Staff',
+                  isEdit ? 'Edit Staff' : 'Add Staff',
                 ),
+
                 content: SizedBox(
                   width: 430,
                   child: Form(
                     key: formKey,
                     child: SingleChildScrollView(
                       child: Column(
-                        mainAxisSize:
-                        MainAxisSize.min,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
+                          // =================================================
                           // NAME
+                          // =================================================
+
                           TextFormField(
-                            controller:
-                            nameController,
-                            decoration:
-                            const InputDecoration(
+                            controller: nameController,
+                            decoration: const InputDecoration(
                               labelText: 'Staff Name',
-                              prefixIcon:
-                              Icon(
+                              prefixIcon: Icon(
                                 Icons.person,
                               ),
-                              border:
-                              OutlineInputBorder(),
+                              border: OutlineInputBorder(),
                             ),
                             validator: (value) {
                               if (value == null ||
-                                  value
-                                      .trim()
-                                      .isEmpty) {
+                                  value.trim().isEmpty) {
                                 return 'Please enter staff name';
                               }
 
@@ -99,30 +126,24 @@ class _StaffScreenState extends State<StaffScreen> {
                             },
                           ),
 
-                          const SizedBox(
-                            height: 14,
-                          ),
+                          const SizedBox(height: 14),
 
+                          // =================================================
                           // USERNAME
+                          // =================================================
+
                           TextFormField(
-                            controller:
-                            usernameController,
-                            decoration:
-                            const InputDecoration(
+                            controller: usernameController,
+                            decoration: const InputDecoration(
                               labelText: 'Username',
-                              prefixIcon:
-                              Icon(
-                                Icons
-                                    .account_circle,
+                              prefixIcon: Icon(
+                                Icons.account_circle,
                               ),
-                              border:
-                              OutlineInputBorder(),
+                              border: OutlineInputBorder(),
                             ),
                             validator: (value) {
                               if (value == null ||
-                                  value
-                                      .trim()
-                                      .isEmpty) {
+                                  value.trim().isEmpty) {
                                 return 'Please enter username';
                               }
 
@@ -130,54 +151,42 @@ class _StaffScreenState extends State<StaffScreen> {
                             },
                           ),
 
-                          const SizedBox(
-                            height: 14,
-                          ),
+                          const SizedBox(height: 14),
 
+                          // =================================================
                           // PASSWORD
+                          // =================================================
+
                           TextFormField(
-                            controller:
-                            passwordController,
-                            obscureText:
-                            obscurePassword,
-                            decoration:
-                            InputDecoration(
+                            controller: passwordController,
+                            obscureText: obscurePassword,
+                            decoration: InputDecoration(
                               labelText: 'Password',
-                              prefixIcon:
-                              const Icon(
+                              prefixIcon: const Icon(
                                 Icons.lock,
                               ),
-                              suffixIcon:
-                              IconButton(
+                              suffixIcon: IconButton(
                                 onPressed: () {
-                                  setDialogState(
-                                        () {
-                                      obscurePassword =
-                                      !obscurePassword;
-                                    },
-                                  );
+                                  setDialogState(() {
+                                    obscurePassword =
+                                    !obscurePassword;
+                                  });
                                 },
                                 icon: Icon(
                                   obscurePassword
-                                      ? Icons
-                                      .visibility_off
-                                      : Icons
-                                      .visibility,
+                                      ? Icons.visibility_off
+                                      : Icons.visibility,
                                 ),
                               ),
-                              border:
-                              const OutlineInputBorder(),
+                              border: const OutlineInputBorder(),
                             ),
                             validator: (value) {
                               if (value == null ||
-                                  value
-                                      .trim()
-                                      .isEmpty) {
+                                  value.trim().isEmpty) {
                                 return 'Please enter password';
                               }
 
-                              if (value.trim().length <
-                                  4) {
+                              if (value.trim().length < 4) {
                                 return 'Password must be at least 4 characters';
                               }
 
@@ -185,35 +194,63 @@ class _StaffScreenState extends State<StaffScreen> {
                             },
                           ),
 
-                          const SizedBox(
-                            height: 14,
+                          const SizedBox(height: 14),
+
+                          // =================================================
+                          // MOBILE NUMBER
+                          // =================================================
+
+                          TextFormField(
+                            controller: phoneController,
+                            keyboardType: TextInputType.phone,
+                            maxLength: 13,
+                            decoration: const InputDecoration(
+                              labelText: 'Mobile Number',
+                              hintText: '9876543210',
+                              prefixIcon: Icon(
+                                Icons.phone,
+                              ),
+                              prefixText: '+91 ',
+                              border: OutlineInputBorder(),
+                              counterText: '',
+                            ),
+                            validator: (value) {
+                              if (value == null ||
+                                  value.trim().isEmpty) {
+                                return 'Please enter mobile number';
+                              }
+
+                              if (!_isValidPhone(value)) {
+                                return 'Enter valid 10-digit mobile number';
+                              }
+
+                              return null;
+                            },
                           ),
 
+                          const SizedBox(height: 14),
+
+                          // =================================================
                           // ROLE
+                          // =================================================
+
                           DropdownButtonFormField<String>(
-                            initialValue:
-                            selectedRole,
-                            decoration:
-                            const InputDecoration(
+                            initialValue: selectedRole,
+                            decoration: const InputDecoration(
                               labelText: 'Role',
-                              prefixIcon:
-                              Icon(
-                                Icons
-                                    .admin_panel_settings,
+                              prefixIcon: Icon(
+                                Icons.admin_panel_settings,
                               ),
-                              border:
-                              OutlineInputBorder(),
+                              border: OutlineInputBorder(),
                             ),
                             items: const [
                               DropdownMenuItem(
                                 value: 'Admin',
-                                child:
-                                Text('Admin'),
+                                child: Text('Admin'),
                               ),
                               DropdownMenuItem(
                                 value: 'Staff',
-                                child:
-                                Text('Staff'),
+                                child: Text('Staff'),
                               ),
                             ],
                             onChanged: (value) {
@@ -222,8 +259,7 @@ class _StaffScreenState extends State<StaffScreen> {
                               }
 
                               setDialogState(() {
-                                selectedRole =
-                                    value;
+                                selectedRole = value;
                               });
                             },
                           ),
@@ -232,63 +268,59 @@ class _StaffScreenState extends State<StaffScreen> {
                     ),
                   ),
                 ),
+
+                // =========================================================
+                // ACTIONS
+                // =========================================================
+
                 actions: [
                   TextButton(
                     onPressed: () {
-                      Navigator.pop(
-                        dialogContext,
-                      );
+                      Navigator.pop(dialogContext);
                     },
-                    child:
-                    const Text('Cancel'),
+                    child: const Text('Cancel'),
                   ),
+
                   ElevatedButton.icon(
                     onPressed: () async {
-                      if (!formKey
-                          .currentState!
-                          .validate()) {
+                      if (!formKey.currentState!.validate()) {
                         return;
                       }
 
                       final now =
-                      DateTime.now()
-                          .toIso8601String();
+                      DateTime.now().toIso8601String();
+
+                      final formattedPhone =
+                      _formatPhoneNumber(
+                        phoneController.text,
+                      );
 
                       final newStaff = Staff(
                         id: staff?.id,
-                        name: nameController
-                            .text
-                            .trim(),
+                        name: nameController.text.trim(),
                         username:
-                        usernameController
-                            .text
-                            .trim(),
+                        usernameController.text.trim(),
                         password:
-                        passwordController
-                            .text
-                            .trim(),
+                        passwordController.text.trim(),
+                        phoneNumber: formattedPhone,
+                        firebaseUid: staff?.firebaseUid,
                         role: selectedRole,
                         isActive:
-                        staff?.isActive ??
-                            true,
+                        staff?.isActive ?? true,
                         createdAt:
-                        staff?.createdAt ??
-                            now,
+                        staff?.createdAt ?? now,
                       );
 
                       try {
                         final provider =
-                        context.read<
-                            StaffProvider>();
+                        context.read<StaffProvider>();
 
                         if (isEdit) {
-                          await provider
-                              .updateStaff(
+                          await provider.updateStaff(
                             newStaff,
                           );
                         } else {
-                          await provider
-                              .addStaff(
+                          await provider.addStaff(
                             newStaff,
                           );
                         }
@@ -297,12 +329,9 @@ class _StaffScreenState extends State<StaffScreen> {
                           return;
                         }
 
-                        Navigator.pop(
-                          dialogContext,
-                        );
+                        Navigator.pop(dialogContext);
 
-                        ScaffoldMessenger
-                            .of(context)
+                        ScaffoldMessenger.of(context)
                             .showSnackBar(
                           SnackBar(
                             content: Text(
@@ -319,8 +348,7 @@ class _StaffScreenState extends State<StaffScreen> {
                           return;
                         }
 
-                        ScaffoldMessenger
-                            .of(context)
+                        ScaffoldMessenger.of(context)
                             .showSnackBar(
                           SnackBar(
                             content: Text(
@@ -336,9 +364,7 @@ class _StaffScreenState extends State<StaffScreen> {
                       Icons.save,
                     ),
                     label: Text(
-                      isEdit
-                          ? 'Update'
-                          : 'Save',
+                      isEdit ? 'Update' : 'Save',
                     ),
                   ),
                 ],
@@ -351,6 +377,7 @@ class _StaffScreenState extends State<StaffScreen> {
       nameController.dispose();
       usernameController.dispose();
       passwordController.dispose();
+      phoneController.dispose();
     }
   }
 
@@ -365,13 +392,10 @@ class _StaffScreenState extends State<StaffScreen> {
       return;
     }
 
-    final provider =
-    context.read<StaffProvider>();
+    final provider = context.read<StaffProvider>();
 
-    if (provider.loggedInStaff?.id ==
-        staff.id) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+    if (provider.loggedInStaff?.id == staff.id) {
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
             'You cannot delete the currently logged-in account.',
@@ -383,8 +407,7 @@ class _StaffScreenState extends State<StaffScreen> {
       return;
     }
 
-    final confirm =
-    await showDialog<bool>(
+    final confirm = await showDialog<bool>(
       context: context,
       builder: (context) {
         return AlertDialog(
@@ -402,8 +425,9 @@ class _StaffScreenState extends State<StaffScreen> {
                   false,
                 );
               },
-              child:
-              const Text('Cancel'),
+              child: const Text(
+                'Cancel',
+              ),
             ),
             ElevatedButton(
               onPressed: () {
@@ -412,15 +436,13 @@ class _StaffScreenState extends State<StaffScreen> {
                   true,
                 );
               },
-              style:
-              ElevatedButton.styleFrom(
-                backgroundColor:
-                Colors.red,
-                foregroundColor:
-                Colors.white,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
               ),
-              child:
-              const Text('Delete'),
+              child: const Text(
+                'Delete',
+              ),
             ),
           ],
         );
@@ -440,8 +462,7 @@ class _StaffScreenState extends State<StaffScreen> {
         return;
       }
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
             'Staff deleted successfully',
@@ -454,8 +475,7 @@ class _StaffScreenState extends State<StaffScreen> {
         return;
       }
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'Failed to delete staff: $e',
@@ -478,14 +498,11 @@ class _StaffScreenState extends State<StaffScreen> {
       return;
     }
 
-    final provider =
-    context.read<StaffProvider>();
+    final provider = context.read<StaffProvider>();
 
-    if (provider.loggedInStaff?.id ==
-        staff.id &&
+    if (provider.loggedInStaff?.id == staff.id &&
         !active) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
             'You cannot deactivate the currently logged-in account.',
@@ -507,8 +524,7 @@ class _StaffScreenState extends State<StaffScreen> {
         return;
       }
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             active
@@ -516,9 +532,7 @@ class _StaffScreenState extends State<StaffScreen> {
                 : 'Staff deactivated',
           ),
           backgroundColor:
-          active
-              ? Colors.green
-              : Colors.orange,
+          active ? Colors.green : Colors.orange,
         ),
       );
     } catch (e) {
@@ -526,8 +540,7 @@ class _StaffScreenState extends State<StaffScreen> {
         return;
       }
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'Failed: $e',
@@ -546,32 +559,27 @@ class _StaffScreenState extends State<StaffScreen> {
       BuildContext context,
       Staff staff,
       ) {
-    final isAdmin =
-        staff.role == 'Admin';
-
-    final isActive =
-        staff.isActive;
+    final isAdmin = staff.role == 'Admin';
+    final isActive = staff.isActive;
 
     return Card(
       elevation: 2,
-      margin:
-      const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(
+        bottom: 12,
+      ),
       shape: RoundedRectangleBorder(
-        borderRadius:
-        BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: ListTile(
-        contentPadding:
-        const EdgeInsets.symmetric(
+        contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 8,
         ),
+
         leading: CircleAvatar(
           radius: 25,
-          backgroundColor:
-          isAdmin
-              ? Colors.deepPurple
-              .withValues(
+          backgroundColor: isAdmin
+              ? Colors.deepPurple.withValues(
             alpha: 0.12,
           )
               : Colors.blue.withValues(
@@ -581,33 +589,31 @@ class _StaffScreenState extends State<StaffScreen> {
             isAdmin
                 ? Icons.admin_panel_settings
                 : Icons.person,
-            color: isAdmin
-                ? Colors.deepPurple
-                : Colors.blue,
+            color:
+            isAdmin ? Colors.deepPurple : Colors.blue,
           ),
         ),
+
         title: Row(
           children: [
             Expanded(
               child: Text(
                 staff.name,
                 style: const TextStyle(
-                  fontWeight:
-                  FontWeight.bold,
+                  fontWeight: FontWeight.bold,
                   fontSize: 16,
                 ),
               ),
             ),
+
             Container(
-              padding:
-              const EdgeInsets.symmetric(
+              padding: const EdgeInsets.symmetric(
                 horizontal: 9,
                 vertical: 4,
               ),
               decoration: BoxDecoration(
                 color: isActive
-                    ? Colors.green
-                    .withValues(
+                    ? Colors.green.withValues(
                   alpha: 0.12,
                 )
                     : Colors.red.withValues(
@@ -617,28 +623,80 @@ class _StaffScreenState extends State<StaffScreen> {
                 BorderRadius.circular(20),
               ),
               child: Text(
-                isActive
-                    ? 'Active'
-                    : 'Inactive',
+                isActive ? 'Active' : 'Inactive',
                 style: TextStyle(
-                  color: isActive
-                      ? Colors.green
-                      : Colors.red,
+                  color:
+                  isActive ? Colors.green : Colors.red,
                   fontSize: 11,
-                  fontWeight:
-                  FontWeight.bold,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
             ),
           ],
         ),
+
         subtitle: Padding(
-          padding:
-          const EdgeInsets.only(top: 5),
-          child: Text(
-            '@${staff.username} • ${staff.role}',
+          padding: const EdgeInsets.only(
+            top: 5,
+          ),
+          child: Column(
+            crossAxisAlignment:
+            CrossAxisAlignment.start,
+            children: [
+              Text(
+                '@${staff.username} • ${staff.role}',
+              ),
+
+              if (staff.phoneNumber != null &&
+                  staff.phoneNumber!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(
+                    top: 3,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.phone,
+                        size: 14,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        staff.phoneNumber!,
+                      ),
+                    ],
+                  ),
+                ),
+
+              if (staff.firebaseUid != null &&
+                  staff.firebaseUid!.isNotEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(
+                    top: 3,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.verified,
+                        size: 14,
+                        color: Colors.green,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        'OTP Linked',
+                        style: TextStyle(
+                          color: Colors.green,
+                          fontSize: 12,
+                          fontWeight:
+                          FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ),
         ),
+
         trailing: PopupMenuButton<String>(
           onSelected: (value) {
             if (value == 'edit') {
@@ -663,12 +721,15 @@ class _StaffScreenState extends State<StaffScreen> {
               const PopupMenuItem(
                 value: 'edit',
                 child: ListTile(
-                  leading:
-                  Icon(Icons.edit),
-                  title:
-                  Text('Edit'),
+                  leading: Icon(
+                    Icons.edit,
+                  ),
+                  title: Text(
+                    'Edit',
+                  ),
                 ),
               ),
+
               PopupMenuItem(
                 value: 'status',
                 child: ListTile(
@@ -684,6 +745,7 @@ class _StaffScreenState extends State<StaffScreen> {
                   ),
                 ),
               ),
+
               const PopupMenuItem(
                 value: 'delete',
                 child: ListTile(
@@ -760,15 +822,13 @@ class _StaffScreenState extends State<StaffScreen> {
 
           body: provider.loading
               ? const Center(
-            child:
-            CircularProgressIndicator(),
+            child: CircularProgressIndicator(),
           )
               : provider.staff.isEmpty
               ? const Center(
             child: Column(
               mainAxisAlignment:
-              MainAxisAlignment
-                  .center,
+              MainAxisAlignment.center,
               children: [
                 Icon(
                   Icons.people_outline,
@@ -791,16 +851,13 @@ class _StaffScreenState extends State<StaffScreen> {
             provider.loadStaff,
             child: ListView.builder(
               padding:
-              const EdgeInsets.all(
-                16,
-              ),
+              const EdgeInsets.all(16),
               itemCount:
               provider.staff.length,
               itemBuilder:
                   (context, index) {
                 final staff =
-                provider.staff[
-                index];
+                provider.staff[index];
 
                 return _staffCard(
                   context,

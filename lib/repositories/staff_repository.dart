@@ -32,13 +32,20 @@ class StaffRepository {
   Future<Staff?> getByUsername(
       String username,
       ) async {
+    final cleanUsername =
+    username.trim();
+
+    if (cleanUsername.isEmpty) {
+      return null;
+    }
+
     final Database db =
     await _databaseHelper.database;
 
     final result = await db.query(
       'staff',
       where: 'username = ?',
-      whereArgs: [username.trim()],
+      whereArgs: [cleanUsername],
       limit: 1,
     );
 
@@ -47,6 +54,91 @@ class StaffRepository {
     }
 
     return Staff.fromMap(result.first);
+  }
+
+  // =========================================================
+  // GET STAFF BY PHONE NUMBER
+  // =========================================================
+
+  Future<Staff?> getByPhoneNumber(
+      String phoneNumber,
+      ) async {
+    final cleanPhone =
+    phoneNumber.trim();
+
+    if (cleanPhone.isEmpty) {
+      return null;
+    }
+
+    final Database db =
+    await _databaseHelper.database;
+
+    final result = await db.query(
+      'staff',
+      where: 'phoneNumber = ?',
+      whereArgs: [cleanPhone],
+      limit: 1,
+    );
+
+    if (result.isEmpty) {
+      return null;
+    }
+
+    return Staff.fromMap(result.first);
+  }
+
+  // =========================================================
+  // GET STAFF BY FIREBASE UID
+  // =========================================================
+
+  Future<Staff?> getByFirebaseUid(
+      String firebaseUid,
+      ) async {
+    final cleanUid =
+    firebaseUid.trim();
+
+    if (cleanUid.isEmpty) {
+      return null;
+    }
+
+    final Database db =
+    await _databaseHelper.database;
+
+    final result = await db.query(
+      'staff',
+      where: 'firebaseUid = ?',
+      whereArgs: [cleanUid],
+      limit: 1,
+    );
+
+    if (result.isEmpty) {
+      return null;
+    }
+
+    return Staff.fromMap(result.first);
+  }
+
+  // =========================================================
+  // LINK FIREBASE ACCOUNT TO STAFF
+  // =========================================================
+
+  Future<int> linkFirebaseAccount({
+    required int staffId,
+    required String phoneNumber,
+    required String firebaseUid,
+  }) async {
+    final Database db =
+    await _databaseHelper.database;
+
+    return await db.update(
+      'staff',
+      {
+        'phoneNumber': phoneNumber.trim(),
+        'firebaseUid': firebaseUid.trim(),
+      },
+      where: 'id = ?',
+      whereArgs: [staffId],
+    );
   }
 
   // =========================================================
@@ -69,14 +161,14 @@ class StaffRepository {
     // =======================================================
 
     if (existing.isNotEmpty) {
-      final existingAdmin = existing.first;
+      final existingAdmin =
+          existing.first;
 
       final adminId =
-      (existingAdmin['id'] as num?)?.toInt();
+      (existingAdmin['id'] as num?)
+          ?.toInt();
 
       if (adminId != null) {
-        // Make absolutely sure admin account
-        // has Admin role and is active.
         await db.update(
           'staff',
           {
@@ -123,8 +215,6 @@ class StaffRepository {
     final cleanPassword =
     password.trim();
 
-    // Make sure default admin exists
-    // and has Admin role.
     await ensureDefaultAdmin();
 
     final Database db =

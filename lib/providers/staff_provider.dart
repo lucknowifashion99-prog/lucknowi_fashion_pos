@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../models/staff.dart';
@@ -6,6 +7,9 @@ import '../repositories/staff_repository.dart';
 class StaffProvider extends ChangeNotifier {
   final StaffRepository _repository =
   StaffRepository();
+
+  final FirebaseAuth _firebaseAuth =
+      FirebaseAuth.instance;
 
   List<Staff> _staff = [];
 
@@ -70,7 +74,43 @@ class StaffProvider extends ChangeNotifier {
   }
 
   // =========================================================
-  // LOGIN
+  // GET STAFF BY PHONE
+  // =========================================================
+
+  Future<Staff?> getStaffByPhone(
+      String phoneNumber,
+      ) async {
+    final cleanPhone =
+    phoneNumber.trim();
+
+    if (cleanPhone.isEmpty) {
+      return null;
+    }
+
+    return await _repository
+        .getByPhoneNumber(cleanPhone);
+  }
+
+  // =========================================================
+  // GET STAFF BY FIREBASE UID
+  // =========================================================
+
+  Future<Staff?> getStaffByFirebaseUid(
+      String firebaseUid,
+      ) async {
+    final cleanUid =
+    firebaseUid.trim();
+
+    if (cleanUid.isEmpty) {
+      return null;
+    }
+
+    return await _repository
+        .getByFirebaseUid(cleanUid);
+  }
+
+  // =========================================================
+  // EXISTING USERNAME / PASSWORD LOGIN
   // =========================================================
 
   Future<bool> login(
@@ -106,11 +146,103 @@ class StaffProvider extends ChangeNotifier {
   }
 
   // =========================================================
+  // FIREBASE OTP LOGIN
+  // =========================================================
+
+  Future<bool> loginWithFirebaseUser(
+      User firebaseUser,
+      ) async {
+    final uid = firebaseUser.uid;
+
+    final phone =
+    firebaseUser.phoneNumber?.trim();
+
+    // -------------------------------------------------------
+    // FIRST: TRY FIREBASE UID
+    // -------------------------------------------------------
+
+    Staff? staff =
+    await _repository
+        .getByFirebaseUid(uid);
+
+    // -------------------------------------------------------
+    // SECOND: TRY PHONE NUMBER
+    // -------------------------------------------------------
+
+    if (staff == null &&
+        phone != null &&
+        phone.isNotEmpty) {
+      staff =
+      await _repository
+          .getByPhoneNumber(phone);
+    }
+
+    // -------------------------------------------------------
+    // NO STAFF ACCOUNT FOUND
+    // -------------------------------------------------------
+
+    if (staff == null) {
+      return false;
+    }
+
+    // -------------------------------------------------------
+    // INACTIVE STAFF
+    // -------------------------------------------------------
+
+    if (!staff.isActive) {
+      return false;
+    }
+
+    // -------------------------------------------------------
+    // LINK FIREBASE ACCOUNT
+    // -------------------------------------------------------
+
+    if (staff.firebaseUid != uid ||
+        staff.phoneNumber != phone) {
+      await _repository.linkFirebaseAccount(
+        staffId: staff.id!,
+        phoneNumber: phone ?? '',
+        firebaseUid: uid,
+      );
+
+      staff = staff.copyWith(
+        phoneNumber: phone,
+        firebaseUid: uid,
+      );
+    }
+
+    // -------------------------------------------------------
+    // LOGIN SUCCESS
+    // -------------------------------------------------------
+
+    _loggedInStaff = staff;
+
+    notifyListeners();
+
+    return true;
+  }
+
+  // =========================================================
+  // CURRENT FIREBASE USER
+  // =========================================================
+
+  User? get firebaseUser =>
+      _firebaseAuth.currentUser;
+
+  // =========================================================
   // LOGOUT
   // =========================================================
 
-  void logout() {
+  Future<void> logout() async {
     _loggedInStaff = null;
+
+    try {
+      await _firebaseAuth.signOut();
+    } catch (_) {
+      // Local logout should still work
+      // even if Firebase sign-out fails.
+    }
+
     notifyListeners();
   }
 
