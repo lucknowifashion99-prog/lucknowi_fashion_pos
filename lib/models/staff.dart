@@ -1,5 +1,7 @@
 class Staff {
   final int? id;
+  final String? shopId;
+
   final String name;
   final String username;
   final String password;
@@ -13,6 +15,7 @@ class Staff {
 
   Staff({
     this.id,
+    this.shopId,
     required this.name,
     required this.username,
     required this.password,
@@ -26,6 +29,7 @@ class Staff {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      'shopId': shopId,
       'name': name,
       'username': username,
       'password': password,
@@ -41,7 +45,10 @@ class Staff {
     return Staff(
       id: map['id'] is num
           ? (map['id'] as num).toInt()
-          : int.tryParse(map['id']?.toString() ?? ''),
+          : int.tryParse(
+        map['id']?.toString() ?? '',
+      ),
+      shopId: map['shopId']?.toString(),
       name: map['name']?.toString() ?? '',
       username: map['username']?.toString() ?? '',
       password: map['password']?.toString() ?? '',
@@ -56,6 +63,7 @@ class Staff {
 
   Staff copyWith({
     int? id,
+    String? shopId,
     String? name,
     String? username,
     String? password,
@@ -67,6 +75,7 @@ class Staff {
   }) {
     return Staff(
       id: id ?? this.id,
+      shopId: shopId ?? this.shopId,
       name: name ?? this.name,
       username: username ?? this.username,
       password: password ?? this.password,

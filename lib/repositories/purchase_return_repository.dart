@@ -1,10 +1,22 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../database/database_helper.dart';
+import '../services/shop_context_service.dart';
 
 class PurchaseReturnRepository {
   final DatabaseHelper _databaseHelper =
       DatabaseHelper.instance;
+
+  final ShopContextService _shopContext =
+      ShopContextService.instance;
+
+  // =========================================================
+  // SHOP ID
+  // =========================================================
+
+  String _requireShopId() {
+    return _shopContext.requireShopId();
+  }
 
   // =========================================================
   // CREATE PURCHASE RETURN
@@ -20,7 +32,11 @@ class PurchaseReturnRepository {
     required String createdAt,
     required List<PurchaseReturnItemData> items,
   }) async {
-    final db = await _databaseHelper.database;
+    final db =
+    await _databaseHelper.database;
+
+    final String shopId =
+    _requireShopId();
 
     // -------------------------------------------------------
     // BASIC VALIDATION
@@ -47,19 +63,23 @@ class PurchaseReturnRepository {
     return await db.transaction<int>(
           (txn) async {
         // ===================================================
-        // CHECK PURCHASE EXISTS
+        // CHECK PURCHASE EXISTS IN CURRENT SHOP
         // ===================================================
 
-        final purchaseResult = await txn.query(
+        final purchaseResult =
+        await txn.query(
           'purchases',
           columns: [
             'id',
             'supplierId',
             'invoiceNumber',
+            'shopId',
           ],
-          where: 'id = ?',
+          where:
+          'id = ? AND shopId = ?',
           whereArgs: [
             purchaseId,
+            shopId,
           ],
           limit: 1,
         );
@@ -82,6 +102,58 @@ class PurchaseReturnRepository {
             supplierId ??
                 (purchase['supplierId'] as num?)
                     ?.toInt();
+
+        // ===================================================
+        // VALIDATE SUPPLIER
+        // ===================================================
+
+        if (actualSupplierId != null &&
+            actualSupplierId > 0) {
+          final supplierResult =
+          await txn.query(
+            'suppliers',
+            columns: ['id'],
+            where:
+            'id = ? AND shopId = ?',
+            whereArgs: [
+              actualSupplierId,
+              shopId,
+            ],
+            limit: 1,
+          );
+
+          if (supplierResult.isEmpty) {
+            throw Exception(
+              'Supplier not found in current shop.',
+            );
+          }
+        }
+
+        // ===================================================
+        // VALIDATE STAFF
+        // ===================================================
+
+        if (staffId != null &&
+            staffId > 0) {
+          final staffResult =
+          await txn.query(
+            'staff',
+            columns: ['id'],
+            where:
+            'id = ? AND shopId = ?',
+            whereArgs: [
+              staffId,
+              shopId,
+            ],
+            limit: 1,
+          );
+
+          if (staffResult.isEmpty) {
+            throw Exception(
+              'Staff member not found in current shop.',
+            );
+          }
+        }
 
         // ===================================================
         // VALIDATE ALL RETURN ITEMS
@@ -131,6 +203,7 @@ class PurchaseReturnRepository {
             'purchase_items',
             columns: [
               'id',
+              'shopId',
               'purchaseId',
               'variantId',
               'productName',
@@ -140,9 +213,12 @@ class PurchaseReturnRepository {
               'discount',
               'total',
             ],
-            where: 'id = ?',
+            where:
+            'id = ? AND purchaseId = ? AND shopId = ?',
             whereArgs: [
               item.purchaseItemId,
+              purchaseId,
+              shopId,
             ],
             limit: 1,
           );
@@ -224,9 +300,11 @@ class PurchaseReturnRepository {
               ) AS returnedQuantity
             FROM purchase_return_items
             WHERE purchaseItemId = ?
+              AND shopId = ?
             ''',
             [
               item.purchaseItemId,
+              shopId,
             ],
           );
 
@@ -263,7 +341,7 @@ class PurchaseReturnRepository {
           }
 
           // -------------------------------------------------
-          // CHECK VARIANT
+          // CHECK VARIANT IN CURRENT SHOP
           // -------------------------------------------------
 
           final variantResult =
@@ -273,10 +351,13 @@ class PurchaseReturnRepository {
               'id',
               'stock',
               'isActive',
+              'shopId',
             ],
-            where: 'id = ?',
+            where:
+            'id = ? AND shopId = ?',
             whereArgs: [
               item.variantId,
+              shopId,
             ],
             limit: 1,
           );
@@ -329,6 +410,7 @@ class PurchaseReturnRepository {
         final returnNumber =
         await _generateReturnNumber(
           txn,
+          shopId,
         );
 
         // ===================================================
@@ -339,6 +421,7 @@ class PurchaseReturnRepository {
         await txn.insert(
           'purchase_returns',
           {
+            'shopId': shopId,
             'returnNumber': returnNumber,
             'purchaseId': purchaseId,
             'supplierId': actualSupplierId,
@@ -370,6 +453,7 @@ class PurchaseReturnRepository {
           await txn.insert(
             'purchase_return_items',
             {
+              'shopId': shopId,
               'returnId': returnId,
               'purchaseItemId':
               item.purchaseItemId,
@@ -401,12 +485,14 @@ class PurchaseReturnRepository {
             UPDATE product_variants
             SET stock = stock - ?
             WHERE id = ?
-            AND stock >= ?
-            AND isActive = 1
+              AND shopId = ?
+              AND stock >= ?
+              AND isActive = 1
             ''',
             [
               item.quantity,
               item.variantId,
+              shopId,
               item.quantity,
             ],
           );
@@ -430,9 +516,9 @@ class PurchaseReturnRepository {
 
   Future<String> _generateReturnNumber(
       DatabaseExecutor txn,
+      String shopId,
       ) async {
-    final now =
-    DateTime.now();
+    final now = DateTime.now();
 
     final prefix =
         'PR-${now.year}'
@@ -445,9 +531,11 @@ class PurchaseReturnRepository {
       SELECT COUNT(*) AS count
       FROM purchase_returns
       WHERE returnNumber LIKE ?
+        AND shopId = ?
       ''',
       [
         '$prefix-%',
+        shopId,
       ],
     );
 
@@ -471,8 +559,13 @@ class PurchaseReturnRepository {
     final db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
     return await db.query(
       'purchase_returns',
+      where: 'shopId = ?',
+      whereArgs: [shopId],
       orderBy: 'id DESC',
     );
   }
@@ -488,12 +581,17 @@ class PurchaseReturnRepository {
     final db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
     final result =
     await db.query(
       'purchase_returns',
-      where: 'id = ?',
+      where:
+      'id = ? AND shopId = ?',
       whereArgs: [
         returnId,
+        shopId,
       ],
       limit: 1,
     );
@@ -516,11 +614,35 @@ class PurchaseReturnRepository {
     final db =
     await _databaseHelper.database;
 
-    return await db.query(
-      'purchase_return_items',
-      where: 'returnId = ?',
+    final String shopId =
+    _requireShopId();
+
+    // Verify return belongs to
+    // current shop first.
+    final returnCheck =
+    await db.query(
+      'purchase_returns',
+      columns: ['id'],
+      where:
+      'id = ? AND shopId = ?',
       whereArgs: [
         returnId,
+        shopId,
+      ],
+      limit: 1,
+    );
+
+    if (returnCheck.isEmpty) {
+      return [];
+    }
+
+    return await db.query(
+      'purchase_return_items',
+      where:
+      'returnId = ? AND shopId = ?',
+      whereArgs: [
+        returnId,
+        shopId,
       ],
       orderBy: 'id ASC',
     );
@@ -537,6 +659,28 @@ class PurchaseReturnRepository {
     final db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
+    // Verify purchase item belongs
+    // to current shop.
+    final purchaseItem =
+    await db.query(
+      'purchase_items',
+      columns: ['id'],
+      where:
+      'id = ? AND shopId = ?',
+      whereArgs: [
+        purchaseItemId,
+        shopId,
+      ],
+      limit: 1,
+    );
+
+    if (purchaseItem.isEmpty) {
+      return 0;
+    }
+
     final result =
     await db.rawQuery(
       '''
@@ -547,9 +691,11 @@ class PurchaseReturnRepository {
         ) AS returnedQuantity
       FROM purchase_return_items
       WHERE purchaseItemId = ?
+        AND shopId = ?
       ''',
       [
         purchaseItemId,
+        shopId,
       ],
     );
 
@@ -571,15 +717,21 @@ class PurchaseReturnRepository {
     final db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
     final purchaseItem =
     await db.query(
       'purchase_items',
       columns: [
+        'id',
         'quantity',
       ],
-      where: 'id = ?',
+      where:
+      'id = ? AND shopId = ?',
       whereArgs: [
         purchaseItemId,
+        shopId,
       ],
       limit: 1,
     );
@@ -589,8 +741,7 @@ class PurchaseReturnRepository {
     }
 
     final purchasedQuantity =
-        (purchaseItem.first[
-        'quantity']
+        (purchaseItem.first['quantity']
         as num?)
             ?.toInt() ??
             0;
@@ -620,6 +771,28 @@ class PurchaseReturnRepository {
     final db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
+    // Verify purchase belongs
+    // to current shop.
+    final purchaseCheck =
+    await db.query(
+      'purchases',
+      columns: ['id'],
+      where:
+      'id = ? AND shopId = ?',
+      whereArgs: [
+        purchaseId,
+        shopId,
+      ],
+      limit: 1,
+    );
+
+    if (purchaseCheck.isEmpty) {
+      return [];
+    }
+
     return await db.rawQuery(
       '''
       SELECT
@@ -642,6 +815,7 @@ class PurchaseReturnRepository {
             SELECT SUM(pri.quantity)
             FROM purchase_return_items pri
             WHERE pri.purchaseItemId = pi.id
+              AND pri.shopId = ?
           ),
           0
         ) AS returnedQuantity,
@@ -653,6 +827,7 @@ class PurchaseReturnRepository {
               SELECT SUM(pri.quantity)
               FROM purchase_return_items pri
               WHERE pri.purchaseItemId = pi.id
+                AND pri.shopId = ?
             ),
             0
           )
@@ -661,11 +836,15 @@ class PurchaseReturnRepository {
       FROM purchase_items pi
 
       WHERE pi.purchaseId = ?
+        AND pi.shopId = ?
 
       ORDER BY pi.id ASC
       ''',
       [
+        shopId,
+        shopId,
         purchaseId,
+        shopId,
       ],
     );
   }
@@ -681,11 +860,16 @@ class PurchaseReturnRepository {
     final db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
     return await db.query(
       'purchase_returns',
-      where: 'purchaseId = ?',
+      where:
+      'purchaseId = ? AND shopId = ?',
       whereArgs: [
         purchaseId,
+        shopId,
       ],
       orderBy: 'id DESC',
     );

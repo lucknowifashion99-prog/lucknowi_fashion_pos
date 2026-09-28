@@ -3,10 +3,15 @@ import 'package:sqflite/sqflite.dart';
 import '../database/database_helper.dart';
 import '../models/sale.dart';
 import '../models/sale_item.dart';
+import '../services/shop_context_service.dart';
 
 class SaleRepository {
   final DatabaseHelper _databaseHelper =
       DatabaseHelper.instance;
+
+  String _requireShopId() {
+    return ShopContextService.instance.requireShopId();
+  }
 
   // =========================================================
   // CREATE SALE
@@ -18,6 +23,7 @@ class SaleRepository {
       ) async {
     final Database db =
     await _databaseHelper.database;
+    final shopId = _requireShopId();
 
     if (items.isEmpty) {
       throw Exception(
@@ -50,9 +56,10 @@ class SaleRepository {
               'stock',
               'isActive',
             ],
-            where: 'id = ?',
+            where: 'id = ? AND shopId = ?',
             whereArgs: [
               item.variantId,
+              shopId,
             ],
             limit: 1,
           );
@@ -94,9 +101,12 @@ class SaleRepository {
         // SAVE SALE
         // =====================================================
 
+        final saleMap = sale.toMap();
+        saleMap['shopId'] = shopId;
+
         final saleId = await txn.insert(
           'sales',
-          sale.toMap(),
+          saleMap,
           conflictAlgorithm:
           ConflictAlgorithm.abort,
         );
@@ -109,8 +119,8 @@ class SaleRepository {
           final itemMap =
           item.toMap();
 
-          itemMap['saleId'] =
-              saleId;
+          itemMap['saleId'] = saleId;
+          itemMap['shopId'] = shopId;
 
           await txn.insert(
             'sale_items',
@@ -125,12 +135,14 @@ class SaleRepository {
             UPDATE product_variants
             SET stock = stock - ?
             WHERE id = ?
+            AND shopId = ?
             AND isActive = 1
             AND stock >= ?
             ''',
             [
               item.quantity,
               item.variantId,
+              shopId,
               item.quantity,
             ],
           );
@@ -158,6 +170,8 @@ class SaleRepository {
 
     final result = await db.query(
       'sales',
+      where: 'shopId = ?',
+      whereArgs: [_requireShopId()],
       orderBy: 'id DESC',
     );
 
@@ -180,8 +194,8 @@ class SaleRepository {
 
     final result = await db.query(
       'sales',
-      where: 'id = ?',
-      whereArgs: [id],
+      where: 'id = ? AND shopId = ?',
+      whereArgs: [id, _requireShopId()],
       limit: 1,
     );
 
@@ -206,8 +220,8 @@ class SaleRepository {
 
     final result = await db.query(
       'sale_items',
-      where: 'saleId = ?',
-      whereArgs: [saleId],
+      where: 'saleId = ? AND shopId = ?',
+      whereArgs: [saleId, _requireShopId()],
       orderBy: 'id ASC',
     );
 
@@ -236,8 +250,9 @@ class SaleRepository {
       ) AS total
       FROM sales_return_items
       WHERE saleItemId = ?
+        AND shopId = ?
       ''',
-      [saleItemId],
+      [saleItemId, _requireShopId()],
     );
 
     return _toInt(
@@ -267,9 +282,11 @@ class SaleRepository {
       INNER JOIN sale_items si
         ON si.id = sri.saleItemId
       WHERE si.saleId = ?
+        AND si.shopId = ?
+        AND sri.shopId = ?
       GROUP BY sri.saleItemId
       ''',
-      [saleId],
+      [saleId, _requireShopId(), _requireShopId()],
     );
 
     final Map<int, int> returned =
@@ -308,6 +325,7 @@ class SaleRepository {
   }) async {
     final Database db =
     await _databaseHelper.database;
+    final shopId = _requireShopId();
 
     if (sale.id == null) {
       throw Exception('Invalid sale ID.');
@@ -319,6 +337,20 @@ class SaleRepository {
 
     return await db.transaction<int>(
           (txn) async {
+        final saleCheck = await txn.query(
+          'sales',
+          columns: ['id'],
+          where: 'id = ? AND shopId = ?',
+          whereArgs: [sale.id, shopId],
+          limit: 1,
+        );
+
+        if (saleCheck.isEmpty) {
+          throw Exception(
+            'Sale does not belong to the current shop.',
+          );
+        }
+
         double totalAmount = 0;
 
         final List<Map<String, dynamic>> returnItems = [];
@@ -375,8 +407,9 @@ class SaleRepository {
           ) AS total
           FROM sales_return_items
           WHERE saleItemId = ?
+            AND shopId = ?
           ''',
-            [itemId],
+            [itemId, shopId],
           );
 
           final alreadyReturned =
@@ -523,6 +556,7 @@ class SaleRepository {
           'sales_returns',
           {
             'returnNumber': returnNumber,
+            'shopId': shopId,
             'saleId': sale.id,
             'customerId': sale.customerId,
             'staffId': staffId ?? sale.staffId,
@@ -555,6 +589,7 @@ class SaleRepository {
             'sales_return_items',
             {
               'returnId': returnId,
+              'shopId': shopId,
               ...returnItem,
             },
             conflictAlgorithm:
@@ -604,8 +639,8 @@ class SaleRepository {
 
     final result = await db.query(
       'sales_returns',
-      where: 'id = ?',
-      whereArgs: [returnId],
+      where: 'id = ? AND shopId = ?',
+      whereArgs: [returnId, _requireShopId()],
       limit: 1,
     );
 
@@ -629,8 +664,8 @@ class SaleRepository {
 
     return await db.query(
       'sales_return_items',
-      where: 'returnId = ?',
-      whereArgs: [returnId],
+      where: 'returnId = ? AND shopId = ?',
+      whereArgs: [returnId, _requireShopId()],
       orderBy: 'id ASC',
     );
   }
@@ -646,6 +681,8 @@ class SaleRepository {
 
     return await db.query(
       'sales_returns',
+      where: 'shopId = ?',
+      whereArgs: [_requireShopId()],
       orderBy: 'id DESC',
     );
   }
@@ -662,7 +699,8 @@ class SaleRepository {
     return await db.query(
       'sales_returns',
       where:
-      "date(createdAt) = date('now', 'localtime')",
+      "shopId = ? AND date(createdAt) = date('now', 'localtime')",
+      whereArgs: [_requireShopId()],
       orderBy: 'id DESC',
     );
   }
@@ -684,7 +722,9 @@ class SaleRepository {
         0
       ) AS total
       FROM sales_returns
+      WHERE shopId = ?
       ''',
+      [_requireShopId()],
     );
 
     return _toDouble(
@@ -709,9 +749,11 @@ class SaleRepository {
         0
       ) AS total
       FROM sales_returns
-      WHERE date(createdAt) =
+      WHERE shopId = ?
+        AND date(createdAt) =
             date('now', 'localtime')
       ''',
+      [_requireShopId()],
     );
 
     return _toDouble(
@@ -728,6 +770,7 @@ class SaleRepository {
       ) async {
     final Database db =
     await _databaseHelper.database;
+    final shopId = _requireShopId();
 
     return await db.transaction<int>(
           (txn) async {
@@ -742,8 +785,8 @@ class SaleRepository {
             'variantId',
             'quantity',
           ],
-          where: 'saleId = ?',
-          whereArgs: [saleId],
+          where: 'saleId = ? AND shopId = ?',
+          whereArgs: [saleId, shopId],
         );
 
         // ===================================================
@@ -771,10 +814,12 @@ class SaleRepository {
             UPDATE product_variants
             SET stock = stock + ?
             WHERE id = ?
+              AND shopId = ?
             ''',
             [
               quantity,
               variantId,
+              shopId,
             ],
           );
         }
@@ -786,8 +831,8 @@ class SaleRepository {
         final deletedRows =
         await txn.delete(
           'sales',
-          where: 'id = ?',
-          whereArgs: [saleId],
+          where: 'id = ? AND shopId = ?',
+          whereArgs: [saleId, shopId],
         );
 
         return deletedRows;
@@ -808,7 +853,8 @@ class SaleRepository {
     await db.query(
       'sales',
       where:
-      "date(createdAt) = date('now', 'localtime')",
+      "shopId = ? AND date(createdAt) = date('now', 'localtime')",
+      whereArgs: [_requireShopId()],
       orderBy: 'id DESC',
     );
 
@@ -836,7 +882,9 @@ class SaleRepository {
         0
       ) AS total
       FROM sales
+      WHERE shopId = ?
       ''',
+      [_requireShopId()],
     );
 
     return _toDouble(
@@ -861,9 +909,11 @@ class SaleRepository {
         0
       ) AS total
       FROM sales
-      WHERE date(createdAt) =
+      WHERE shopId = ?
+        AND date(createdAt) =
             date('now', 'localtime')
       ''',
+      [_requireShopId()],
     );
 
     return _toDouble(
@@ -885,7 +935,9 @@ class SaleRepository {
       '''
       SELECT COUNT(*) AS total
       FROM sales
+      WHERE shopId = ?
       ''',
+      [_requireShopId()],
     );
 
     return _toInt(
@@ -907,9 +959,11 @@ class SaleRepository {
       '''
       SELECT COUNT(*) AS total
       FROM sales
-      WHERE date(createdAt) =
+      WHERE shopId = ?
+        AND date(createdAt) =
             date('now', 'localtime')
       ''',
+      [_requireShopId()],
     );
 
     return _toInt(

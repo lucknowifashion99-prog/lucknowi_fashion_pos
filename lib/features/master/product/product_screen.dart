@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../models/product.dart';
 import '../../../providers/product_provider.dart';
+import '../../../services/cloud_product_service.dart';
 import 'product_dialog.dart';
 import 'widgets/product_tile.dart';
 
@@ -19,6 +20,8 @@ class _ProductScreenState extends State<ProductScreen> {
   TextEditingController();
 
   List<Product> _filteredProducts = [];
+
+  bool _isSyncing = false;
 
   @override
   void initState() {
@@ -43,12 +46,111 @@ class _ProductScreenState extends State<ProductScreen> {
       final search = keyword.trim().toLowerCase();
 
       _filteredProducts = products.where((product) {
-        return product.name
-            .toLowerCase()
-            .contains(search);
+        return product.name.toLowerCase().contains(search);
       }).toList();
     });
   }
+
+  // =========================================================
+  // CLOUD SYNC
+  // =========================================================
+
+  Future<void> _syncProductsToCloud() async {
+    if (_isSyncing) return;
+
+    final provider = context.read<ProductProvider>();
+
+    final products = provider.products;
+
+    if (products.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No products available to sync.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isSyncing = true;
+    });
+
+    int syncedProducts = 0;
+    int syncedVariants = 0;
+
+    try {
+      for (final product in products) {
+        if (product.id == null) {
+          continue;
+        }
+
+        // -----------------------------
+        // PRODUCT
+        // -----------------------------
+
+        await CloudProductService.instance.saveProduct(
+          localId: product.id!,
+          data: product.toMap(),
+        );
+
+        syncedProducts++;
+
+        // -----------------------------
+        // VARIANTS
+        // -----------------------------
+
+        final variants =
+        await provider.loadVariantsForSearch(product.id!);
+
+        for (final variant in variants) {
+          if (variant.id == null) {
+            continue;
+          }
+
+          await CloudProductService.instance.saveVariant(
+            localId: variant.id!,
+            data: variant.toMap(),
+          );
+
+          syncedVariants++;
+        }
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Cloud Sync Complete\n'
+                'Products: $syncedProducts\n'
+                'Variants: $syncedVariants',
+          ),
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Cloud Sync Failed: $e',
+          ),
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSyncing = false;
+        });
+      }
+    }
+  }
+
+  // =========================================================
+  // ADD PRODUCT
+  // =========================================================
 
   Future<void> _addProduct(Product product) async {
     final provider = context.read<ProductProvider>();
@@ -78,6 +180,10 @@ class _ProductScreenState extends State<ProductScreen> {
     }
   }
 
+  // =========================================================
+  // UPDATE PRODUCT
+  // =========================================================
+
   Future<void> _updateProduct(Product product) async {
     final provider = context.read<ProductProvider>();
 
@@ -105,6 +211,10 @@ class _ProductScreenState extends State<ProductScreen> {
       );
     }
   }
+
+  // =========================================================
+  // DELETE PRODUCT
+  // =========================================================
 
   Future<void> _deleteProduct(Product product) async {
     if (product.id == null) return;
@@ -136,6 +246,10 @@ class _ProductScreenState extends State<ProductScreen> {
     }
   }
 
+  // =========================================================
+  // ADD DIALOG
+  // =========================================================
+
   Future<void> _showAddDialog() async {
     await showDialog(
       context: context,
@@ -148,6 +262,10 @@ class _ProductScreenState extends State<ProductScreen> {
       },
     );
   }
+
+  // =========================================================
+  // EDIT DIALOG
+  // =========================================================
 
   Future<void> _showEditDialog(Product product) async {
     await showDialog(
@@ -162,6 +280,10 @@ class _ProductScreenState extends State<ProductScreen> {
       },
     );
   }
+
+  // =========================================================
+  // DELETE CONFIRMATION
+  // =========================================================
 
   Future<void> _confirmDelete(Product product) async {
     final confirm = await showDialog<bool>(
@@ -201,6 +323,10 @@ class _ProductScreenState extends State<ProductScreen> {
     }
   }
 
+  // =========================================================
+  // OPEN VARIANTS
+  // =========================================================
+
   void _openVariants(Product product) {
     Navigator.push(
       context,
@@ -211,6 +337,10 @@ class _ProductScreenState extends State<ProductScreen> {
       ),
     );
   }
+
+  // =========================================================
+  // BUILD
+  // =========================================================
 
   @override
   Widget build(BuildContext context) {
@@ -228,6 +358,35 @@ class _ProductScreenState extends State<ProductScreen> {
               'Products',
             ),
             centerTitle: true,
+
+            // =================================================
+            // CLOUD SYNC BUTTON
+            // =================================================
+
+            actions: [
+              _isSyncing
+                  ? const Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 16,
+                ),
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                    ),
+                  ),
+                ),
+              )
+                  : IconButton(
+                tooltip: 'Sync Products to Cloud',
+                icon: const Icon(
+                  Icons.cloud_upload,
+                ),
+                onPressed: _syncProductsToCloud,
+              ),
+            ],
           ),
 
           floatingActionButton: FloatingActionButton(

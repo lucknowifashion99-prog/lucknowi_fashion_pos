@@ -10,239 +10,467 @@ class CategoryScreen extends StatefulWidget {
   const CategoryScreen({super.key});
 
   @override
-  State<CategoryScreen> createState() => _CategoryScreenState();
+  State<CategoryScreen> createState() =>
+      _CategoryScreenState();
 }
 
-class _CategoryScreenState extends State<CategoryScreen> {
-final TextEditingController _searchController =
-TextEditingController();
+class _CategoryScreenState
+    extends State<CategoryScreen> {
+  final TextEditingController _searchController =
+  TextEditingController();
 
-List<Category> _filteredCategories = [];
+  List<Category> _filteredCategories = [];
 
-@override
-void initState() {
-super.initState();
+  bool _isSyncing = false;
 
-WidgetsBinding.instance.addPostFrameCallback((_) {
-context.read<CategoryProvider>().loadCategories();
-});
-}
+  @override
+  void initState() {
+    super.initState();
 
-@override
-void dispose() {
-_searchController.dispose();
-super.dispose();
-}
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context
+          .read<CategoryProvider>()
+          .loadCategories();
+    });
+  }
 
-void _filterCategories(
-List<Category> categories,
-String keyword,
-) {
-setState(() {
-_filteredCategories = categories
-.where(
-(e) => e.name
-.toLowerCase()
-.contains(keyword.toLowerCase()),
-)
-.toList();
-});
-}
-Future<void> _addCategory(String name) async {
-final provider = context.read<CategoryProvider>();
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
-await provider.addCategory(
-Category(
-name: name,
-image: null,
-createdAt: DateTime.now().toIso8601String(),
-),
-);
+  // =========================================================
+  // FILTER
+  // =========================================================
 
-await provider.loadCategories();
+  void _filterCategories(
+      List<Category> categories,
+      String keyword,
+      ) {
+    setState(() {
+      _filteredCategories = categories
+          .where(
+            (e) => e.name
+            .toLowerCase()
+            .contains(
+          keyword.toLowerCase(),
+        ),
+      )
+          .toList();
+    });
+  }
 
-if (!mounted) return;
+  // =========================================================
+  // ADD CATEGORY
+  // =========================================================
 
-ScaffoldMessenger.of(context).showSnackBar(
-const SnackBar(
-content: Text("Category Added Successfully"),
-),
-);
-}
+  Future<void> _addCategory(
+      String name,
+      ) async {
+    final provider =
+    context.read<CategoryProvider>();
 
-Future<void> _updateCategory(
-Category category,
-String name,
-) async {
-final provider = context.read<CategoryProvider>();
+    await provider.addCategory(
+      Category(
+        name: name,
+        image: null,
+        createdAt:
+        DateTime.now().toIso8601String(),
+      ),
+    );
 
-await provider.updateCategory(
-Category(
-id: category.id,
-name: name,
-image: category.image,
-createdAt: category.createdAt,
-),
-);
+    await provider.loadCategories();
 
-await provider.loadCategories();
+    if (!mounted) return;
 
-if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(
+      const SnackBar(
+        content:
+        Text("Category Added Successfully"),
+      ),
+    );
+  }
 
-ScaffoldMessenger.of(context).showSnackBar(
-const SnackBar(
-content: Text("Category Updated Successfully"),
-),
-);
-}
+  // =========================================================
+  // UPDATE CATEGORY
+  // =========================================================
 
-Future<void> _deleteCategory(Category category) async {
-final provider = context.read<CategoryProvider>();
+  Future<void> _updateCategory(
+      Category category,
+      String name,
+      ) async {
+    final provider =
+    context.read<CategoryProvider>();
 
-await provider.deleteCategory(category.id!);
+    await provider.updateCategory(
+      Category(
+        id: category.id,
+        name: name,
+        image: category.image,
+        createdAt: category.createdAt,
+      ),
+    );
 
-await provider.loadCategories();
+    await provider.loadCategories();
 
-if (!mounted) return;
+    if (!mounted) return;
 
-ScaffoldMessenger.of(context).showSnackBar(
-const SnackBar(
-content: Text("Category Deleted Successfully"),
-),
-);
-}
-@override
-Widget build(BuildContext context) {
-return Consumer<CategoryProvider>(
-builder: (context, provider, child) {
-final categories = provider.categories;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(
+      const SnackBar(
+        content:
+        Text("Category Updated Successfully"),
+      ),
+    );
+  }
 
-if (_searchController.text.isEmpty) {
-_filteredCategories = categories;
-}
+  // =========================================================
+  // DELETE CATEGORY
+  // =========================================================
 
-return Scaffold(
-appBar: AppBar(
-title: const Text("Categories"),
-centerTitle: true,
-),
+  Future<void> _deleteCategory(
+      Category category,
+      ) async {
+    final provider =
+    context.read<CategoryProvider>();
 
-floatingActionButton: FloatingActionButton(
-onPressed: () {
-showDialog(
-context: context,
-builder: (_) => CategoryDialog(
-onSave: (name) {
-_addCategory(name);
-},
-),
-);
-},
-child: const Icon(Icons.add),
-),
+    await provider.deleteCategory(
+      category.id!,
+    );
 
-body: Column(
-children: [
-Padding(
-padding: const EdgeInsets.all(16),
-child: TextField(
-controller: _searchController,
-decoration: InputDecoration(
-hintText: "Search Category",
-prefixIcon: const Icon(Icons.search),
-border: OutlineInputBorder(
-borderRadius: BorderRadius.circular(14),
-),
-),
-onChanged: (value) {
-_filterCategories(categories, value);
-},
-),
-),
-Expanded(
-child: _filteredCategories.isEmpty
-? const Center(
-child: Column(
-mainAxisAlignment: MainAxisAlignment.center,
-children: [
-Icon(
-Icons.category,
-size: 80,
-color: Colors.grey,
-),
-SizedBox(height: 16),
-Text(
-"No Categories Found",
-style: TextStyle(
-fontSize: 18,
-color: Colors.grey,
-),
-),
-],
-),
-)
-: ListView.builder(
-itemCount: _filteredCategories.length,
-itemBuilder: (context, index) {
-final category = _filteredCategories[index];
+    await provider.loadCategories();
 
-return CategoryTile(
-category: category,
+    if (!mounted) return;
 
-onEdit: () {
-showDialog(
-context: context,
-builder: (_) => CategoryDialog(
-initialName: category.name,
-onSave: (name) {
-_updateCategory(category, name);
-},
-),
-);
-},
+    ScaffoldMessenger.of(context)
+        .showSnackBar(
+      const SnackBar(
+        content:
+        Text("Category Deleted Successfully"),
+      ),
+    );
+  }
 
-onDelete: () async {
-final confirm =
-await showDialog<bool>(
-context: context,
-builder: (_) => AlertDialog(
-title: const Text("Delete Category"),
-content: Text(
-"Delete '${category.name}' ?",
-),
-actions: [
-TextButton(
-onPressed: () {
-Navigator.pop(
-context, false);
-},
-child:
-const Text("Cancel"),
-),
-ElevatedButton(
-onPressed: () {
-Navigator.pop(
-context, true);
-},
-child:
-const Text("Delete"),
-),
-],
-),
-);
+  // =========================================================
+  // CLOUD SYNC
+  // =========================================================
 
-if (confirm == true) {
-_deleteCategory(category);
-}
-},
-);
-},
-),
-),
-],
-),
-);
-},
-);
-}
+  Future<void> _syncCloud() async {
+    if (_isSyncing) return;
+
+    setState(() {
+      _isSyncing = true;
+    });
+
+    try {
+      final provider =
+      context.read<CategoryProvider>();
+
+      final result =
+      await provider.syncCloud();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          duration:
+          const Duration(seconds: 4),
+          content: Text(
+            'Cloud Sync Complete\n'
+                'Uploaded: ${result.totalUploaded}  |  '
+                'Downloaded: ${result.totalDownloaded}',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.red,
+          duration:
+          const Duration(seconds: 5),
+          content: Text(
+            'Cloud Sync Failed\n$e',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSyncing = false;
+        });
+      }
+    }
+  }
+
+  // =========================================================
+  // BUILD
+  // =========================================================
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<CategoryProvider>(
+      builder: (
+          context,
+          provider,
+          child,
+          ) {
+        final categories =
+            provider.categories;
+
+        if (_searchController.text.isEmpty) {
+          _filteredCategories =
+              categories;
+        }
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text(
+              "Categories",
+            ),
+            centerTitle: true,
+
+            // =================================================
+            // CLOUD SYNC BUTTON
+            // =================================================
+
+            actions: [
+              IconButton(
+                tooltip: "Sync Cloud",
+                onPressed:
+                _isSyncing
+                    ? null
+                    : _syncCloud,
+                icon: _isSyncing
+                    ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child:
+                  CircularProgressIndicator(
+                    strokeWidth: 2,
+                  ),
+                )
+                    : const Icon(
+                  Icons.cloud_sync,
+                ),
+              ),
+
+              const SizedBox(
+                width: 8,
+              ),
+            ],
+          ),
+
+          // ===================================================
+          // ADD BUTTON
+          // ===================================================
+
+          floatingActionButton:
+          FloatingActionButton(
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (_) =>
+                    CategoryDialog(
+                      onSave: (name) {
+                        _addCategory(name);
+                      },
+                    ),
+              );
+            },
+            child: const Icon(
+              Icons.add,
+            ),
+          ),
+
+          // ===================================================
+          // BODY
+          // ===================================================
+
+          body: Column(
+            children: [
+              Padding(
+                padding:
+                const EdgeInsets.all(16),
+                child: TextField(
+                  controller:
+                  _searchController,
+                  decoration:
+                  InputDecoration(
+                    hintText:
+                    "Search Category",
+                    prefixIcon:
+                    const Icon(
+                      Icons.search,
+                    ),
+                    border:
+                    OutlineInputBorder(
+                      borderRadius:
+                      BorderRadius
+                          .circular(
+                        14,
+                      ),
+                    ),
+                  ),
+                  onChanged: (value) {
+                    _filterCategories(
+                      categories,
+                      value,
+                    );
+                  },
+                ),
+              ),
+
+              Expanded(
+                child:
+                _filteredCategories
+                    .isEmpty
+                    ? const Center(
+                  child:
+                  Column(
+                    mainAxisAlignment:
+                    MainAxisAlignment
+                        .center,
+                    children: [
+                      Icon(
+                        Icons.category,
+                        size: 80,
+                        color:
+                        Colors.grey,
+                      ),
+                      SizedBox(
+                        height: 16,
+                      ),
+                      Text(
+                        "No Categories Found",
+                        style:
+                        TextStyle(
+                          fontSize:
+                          18,
+                          color:
+                          Colors.grey,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+                    : ListView.builder(
+                  itemCount:
+                  _filteredCategories
+                      .length,
+                  itemBuilder:
+                      (
+                      context,
+                      index,
+                      ) {
+                    final category =
+                    _filteredCategories[
+                    index];
+
+                    return CategoryTile(
+                      category:
+                      category,
+
+                      // =================================
+                      // EDIT
+                      // =================================
+
+                      onEdit: () {
+                        showDialog(
+                          context:
+                          context,
+                          builder:
+                              (_) =>
+                              CategoryDialog(
+                                initialName:
+                                category
+                                    .name,
+                                onSave:
+                                    (
+                                    name,
+                                    ) {
+                                  _updateCategory(
+                                    category,
+                                    name,
+                                  );
+                                },
+                              ),
+                        );
+                      },
+
+                      // =================================
+                      // DELETE
+                      // =================================
+
+                      onDelete:
+                          () async {
+                        final confirm =
+                        await showDialog<
+                            bool>(
+                          context:
+                          context,
+                          builder:
+                              (_) =>
+                              AlertDialog(
+                                title:
+                                const Text(
+                                  "Delete Category",
+                                ),
+                                content:
+                                Text(
+                                  "Delete '${category.name}' ?",
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed:
+                                        () {
+                                      Navigator.pop(
+                                        context,
+                                        false,
+                                      );
+                                    },
+                                    child:
+                                    const Text(
+                                      "Cancel",
+                                    ),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed:
+                                        () {
+                                      Navigator.pop(
+                                        context,
+                                        true,
+                                      );
+                                    },
+                                    child:
+                                    const Text(
+                                      "Delete",
+                                    ),
+                                  ),
+                                ],
+                              ),
+                        );
+
+                        if (confirm ==
+                            true) {
+                          await _deleteCategory(
+                            category,
+                          );
+                        }
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }

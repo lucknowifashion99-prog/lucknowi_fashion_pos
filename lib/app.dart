@@ -6,6 +6,7 @@ import 'features/auth/welcome_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'providers/staff_provider.dart';
 import 'theme/app_theme.dart';
+import 'screens/msg91_otp_test_screen.dart';
 
 class LucknowiFashionApp extends StatelessWidget {
   const LucknowiFashionApp({super.key});
@@ -18,6 +19,11 @@ class LucknowiFashionApp extends StatelessWidget {
       title: 'Lucknowi Fashion POS',
 
       theme: AppTheme.lightTheme,
+
+      routes: {
+        '/msg91-test': (context) =>
+        const Msg91OtpTestScreen(),
+      },
 
       home: const _AppStartScreen(),
     );
@@ -34,7 +40,11 @@ class _AppStartScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Consumer<StaffProvider>(
-      builder: (context, staffProvider, child) {
+      builder: (
+          context,
+          staffProvider,
+          child,
+          ) {
         if (staffProvider.isLoggedIn) {
           return const DashboardScreen();
         }

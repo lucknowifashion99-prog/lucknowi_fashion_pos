@@ -1,115 +1,60 @@
-import 'package:sqflite/sqflite.dart';
-
 import '../database/database_helper.dart';
 import '../models/product.dart';
 import '../models/product_variant.dart';
+import '../services/shop_context_service.dart';
 
 class ProductRepository {
-  final DatabaseHelper _databaseHelper = DatabaseHelper.instance;
+  final DatabaseHelper _db =
+      DatabaseHelper.instance;
 
-  // =========================================================
-  // PRODUCT
-  // =========================================================
+  final ShopContextService _shopContext =
+      ShopContextService.instance;
 
-  Future<int> insertProduct(Product product) async {
-    final Database db = await _databaseHelper.database;
+  // ============================================================
+  // SHOP ID
+  // ============================================================
 
-    return db.insert(
-      'products',
-      product.toMap(),
-    );
+  String _requireShopId() {
+    return _shopContext.requireShopId();
   }
 
-  Future<List<Product>> getAllProducts() async {
-    final Database db = await _databaseHelper.database;
+  // ============================================================
+  // PRODUCTS
+  // ============================================================
+
+  Future<List<Product>> getProducts() async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
 
     final result = await db.query(
       'products',
-      orderBy: 'name ASC',
-    );
-
-    return result
-        .map((e) => Product.fromMap(e))
-        .toList();
-  }
-
-  Future<Product?> getProductById(int id) async {
-    final Database db = await _databaseHelper.database;
-
-    final result = await db.query(
-      'products',
-      where: 'id = ?',
-      whereArgs: [id],
-      limit: 1,
-    );
-
-    if (result.isEmpty) {
-      return null;
-    }
-
-    return Product.fromMap(result.first);
-  }
-
-  Future<int> updateProduct(Product product) async {
-    final Database db = await _databaseHelper.database;
-
-    return db.update(
-      'products',
-      product.toMap(),
-      where: 'id = ?',
-      whereArgs: [product.id],
-    );
-  }
-
-  Future<int> deleteProduct(int id) async {
-    final Database db = await _databaseHelper.database;
-
-    return db.delete(
-      'products',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-  }
-
-  // =========================================================
-  // PRODUCT VARIANTS
-  // =========================================================
-
-  Future<int> insertVariant(ProductVariant variant) async {
-    final Database db = await _databaseHelper.database;
-
-    return db.insert(
-      'product_variants',
-      variant.toMap(),
-    );
-  }
-
-  Future<List<ProductVariant>> getVariants(
-      int productId,
-      ) async {
-    final Database db = await _databaseHelper.database;
-
-    final result = await db.query(
-      'product_variants',
-      where: 'productId = ?',
-      whereArgs: [productId],
+      where: 'shopId = ?',
+      whereArgs: [shopId],
       orderBy: 'id DESC',
     );
 
     return result
-        .map((e) => ProductVariant.fromMap(e))
+        .map(Product.fromMap)
         .toList();
   }
 
-  Future<ProductVariant?> getVariantById(
+  Future<List<Product>> getAllProducts() async {
+    return getProducts();
+  }
+
+  Future<Product?> getProductById(
       int id,
       ) async {
-    final Database db = await _databaseHelper.database;
+    final db = await _db.database;
+    final shopId = _requireShopId();
 
     final result = await db.query(
-      'product_variants',
-      where: 'id = ?',
-      whereArgs: [id],
+      'products',
+      where: 'id = ? AND shopId = ?',
+      whereArgs: [
+        id,
+        shopId,
+      ],
       limit: 1,
     );
 
@@ -117,36 +62,359 @@ class ProductRepository {
       return null;
     }
 
-    return ProductVariant.fromMap(result.first);
+    return Product.fromMap(
+      result.first,
+    );
   }
 
-  // =========================================================
-  // SEARCH SKU / BARCODE
-  // =========================================================
-
-  Future<ProductVariant?> searchVariantBySkuOrBarcode(
-      String query,
+  Future<int?> getProductIdByCloudId(
+      String cloudId,
       ) async {
-    final Database db = await _databaseHelper.database;
+    final db = await _db.database;
+    final shopId = _requireShopId();
 
-    final search = query.trim().toLowerCase();
+    final result = await db.query(
+      'products',
+      columns: ['id'],
+      where: 'cloudId = ? AND shopId = ?',
+      whereArgs: [
+        cloudId,
+        shopId,
+      ],
+      limit: 1,
+    );
 
-    if (search.isEmpty) {
+    if (result.isEmpty) {
       return null;
     }
 
+    return result.first['id'] as int;
+  }
+
+  Future<int> insertProduct(
+      Product product,
+      ) async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final map = Map<String, dynamic>.from(
+      product.toMap(),
+    );
+
+    map['shopId'] = shopId;
+
+    return db.insert(
+      'products',
+      map,
+    );
+  }
+
+  Future<int> updateProduct(
+      Product product,
+      ) async {
+    if (product.id == null) {
+      throw Exception(
+        'Product ID is required for update.',
+      );
+    }
+
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final map = Map<String, dynamic>.from(
+      product.toMap(),
+    );
+
+    map['shopId'] = shopId;
+
+    return db.update(
+      'products',
+      map,
+      where: 'id = ? AND shopId = ?',
+      whereArgs: [
+        product.id,
+        shopId,
+      ],
+    );
+  }
+
+  Future<int> deleteProduct(
+      int id,
+      ) async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    return db.delete(
+      'products',
+      where: 'id = ? AND shopId = ?',
+      whereArgs: [
+        id,
+        shopId,
+      ],
+    );
+  }
+
+  Future<List<Product>> searchProducts(
+      String query,
+      ) async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final value = query.trim();
+
+    if (value.isEmpty) {
+      return getProducts();
+    }
+
     final result = await db.query(
-      'product_variants',
+      'products',
       where: '''
-        isActive = 1
+        shopId = ?
         AND (
-          LOWER(TRIM(sku)) = ?
-          OR LOWER(TRIM(barcode)) = ?
+          name LIKE ?
+          OR department LIKE ?
+          OR hsn LIKE ?
         )
       ''',
       whereArgs: [
-        search,
-        search,
+        shopId,
+        '%$value%',
+        '%$value%',
+        '%$value%',
+      ],
+      orderBy: 'id DESC',
+    );
+
+    return result
+        .map(Product.fromMap)
+        .toList();
+  }
+
+  // ============================================================
+  // CLOUD → LOCAL PRODUCT
+  // ============================================================
+
+  Future<int> upsertCloudProduct(
+      Map<String, dynamic> data,
+      ) async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final cloudId =
+    data['cloudId']?.toString();
+
+    if (cloudId == null ||
+        cloudId.isEmpty) {
+      throw Exception(
+        'Cloud product is missing cloudId.',
+      );
+    }
+
+    // ----------------------------------------------------------
+    // 1. MATCH BY CLOUD ID + SHOP ID
+    // ----------------------------------------------------------
+
+    final byCloudId =
+    await db.query(
+      'products',
+      where:
+      'cloudId = ? AND shopId = ?',
+      whereArgs: [
+        cloudId,
+        shopId,
+      ],
+      limit: 1,
+    );
+
+    if (byCloudId.isNotEmpty) {
+      final localId =
+      byCloudId.first['id'] as int;
+
+      await db.update(
+        'products',
+        {
+          'name': data['name'],
+          'categoryId': _toInt(
+            data['categoryId'],
+          ),
+          'brandId': _toNullableInt(
+            data['brandId'],
+          ),
+          'department':
+          data['department'],
+          'hsn': data['hsn'],
+          'gst': _toDouble(
+            data['gst'],
+          ),
+          'description':
+          data['description'],
+          'createdAt':
+          data['createdAt'],
+          'updatedAt':
+          data['updatedAt'],
+          'cloudId': cloudId,
+          'shopId': shopId,
+        },
+        where:
+        'id = ? AND shopId = ?',
+        whereArgs: [
+          localId,
+          shopId,
+        ],
+      );
+
+      return localId;
+    }
+
+    // ----------------------------------------------------------
+    // 2. SAME DEVICE FALLBACK
+    // IMPORTANT:
+    // ONLY MATCH WITHIN CURRENT SHOP
+    // ----------------------------------------------------------
+
+    final sourceId =
+    int.tryParse(cloudId);
+
+    if (sourceId != null) {
+      final byLocalId =
+      await db.query(
+        'products',
+        where:
+        'id = ? AND shopId = ?',
+        whereArgs: [
+          sourceId,
+          shopId,
+        ],
+        limit: 1,
+      );
+
+      if (byLocalId.isNotEmpty) {
+        final localName =
+        byLocalId.first['name']
+            ?.toString()
+            .trim();
+
+        final cloudName =
+        data['name']
+            ?.toString()
+            .trim();
+
+        if (localName != null &&
+            cloudName != null &&
+            localName.isNotEmpty &&
+            localName == cloudName) {
+          await db.update(
+            'products',
+            {
+              'name': data['name'],
+              'categoryId': _toInt(
+                data['categoryId'],
+              ),
+              'brandId':
+              _toNullableInt(
+                data['brandId'],
+              ),
+              'department':
+              data['department'],
+              'hsn': data['hsn'],
+              'gst': _toDouble(
+                data['gst'],
+              ),
+              'description':
+              data['description'],
+              'createdAt':
+              data['createdAt'],
+              'updatedAt':
+              data['updatedAt'],
+              'cloudId': cloudId,
+              'shopId': shopId,
+            },
+            where:
+            'id = ? AND shopId = ?',
+            whereArgs: [
+              sourceId,
+              shopId,
+            ],
+          );
+
+          return sourceId;
+        }
+      }
+    }
+
+    // ----------------------------------------------------------
+    // 3. INSERT NEW PRODUCT
+    // ----------------------------------------------------------
+
+    return db.insert(
+      'products',
+      {
+        'name': data['name'],
+        'categoryId': _toInt(
+          data['categoryId'],
+        ),
+        'brandId':
+        _toNullableInt(
+          data['brandId'],
+        ),
+        'department':
+        data['department'],
+        'hsn': data['hsn'],
+        'gst': _toDouble(
+          data['gst'],
+        ),
+        'description':
+        data['description'],
+        'createdAt':
+        data['createdAt'],
+        'updatedAt':
+        data['updatedAt'],
+        'cloudId': cloudId,
+        'shopId': shopId,
+      },
+    );
+  }
+
+  // ============================================================
+  // VARIANTS
+  // ============================================================
+
+  Future<List<ProductVariant>> getVariants(
+      int productId,
+      ) async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final result = await db.query(
+      'product_variants',
+      where:
+      'productId = ? AND shopId = ?',
+      whereArgs: [
+        productId,
+        shopId,
+      ],
+      orderBy: 'id DESC',
+    );
+
+    return result
+        .map(ProductVariant.fromMap)
+        .toList();
+  }
+
+  Future<ProductVariant?>
+  getVariantById(
+      int id,
+      ) async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final result = await db.query(
+      'product_variants',
+      where:
+      'id = ? AND shopId = ?',
+      whereArgs: [
+        id,
+        shopId,
       ],
       limit: 1,
     );
@@ -160,89 +428,626 @@ class ProductRepository {
     );
   }
 
-  // =========================================================
-  // UPDATE VARIANT
-  // =========================================================
+  Future<int> insertVariant(
+      ProductVariant variant,
+      ) async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final map =
+    Map<String, dynamic>.from(
+      variant.toMap(),
+    );
+
+    map['isActive'] =
+    _toBool(
+      map['isActive'],
+    )
+        ? 1
+        : 0;
+
+    map['shopId'] = shopId;
+
+    return db.insert(
+      'product_variants',
+      map,
+    );
+  }
 
   Future<int> updateVariant(
       ProductVariant variant,
       ) async {
-    final Database db = await _databaseHelper.database;
-
     if (variant.id == null) {
       throw Exception(
-        'Variant ID is missing. Cannot update variant.',
+        'Variant ID is required for update.',
       );
     }
 
-    final Map<String, dynamic> values = {
-      'productId': variant.productId,
-      'sku': variant.sku.trim(),
-      'barcode': variant.barcode.trim(),
-      'color': variant.color.trim(),
-      'size': variant.size.trim(),
-      'purchasePrice': variant.purchasePrice,
-      'sellingPrice': variant.sellingPrice,
-      'stock': variant.stock,
-      'image': variant.image,
-      'isActive': variant.isActive ? 1 : 0,
-    };
+    final db = await _db.database;
+    final shopId = _requireShopId();
 
-    final int updatedRows = await db.update(
-      'product_variants',
-      values,
-      where: 'id = ?',
-      whereArgs: [variant.id],
+    final map =
+    Map<String, dynamic>.from(
+      variant.toMap(),
     );
 
-    return updatedRows;
-  }
+    map['isActive'] =
+    _toBool(
+      map['isActive'],
+    )
+        ? 1
+        : 0;
 
-  // =========================================================
-  // DELETE VARIANT
-  // =========================================================
+    map['shopId'] = shopId;
+
+    return db.update(
+      'product_variants',
+      map,
+      where:
+      'id = ? AND shopId = ?',
+      whereArgs: [
+        variant.id,
+        shopId,
+      ],
+    );
+  }
 
   Future<int> deleteVariant(
       int id,
       ) async {
-    final Database db = await _databaseHelper.database;
+    final db = await _db.database;
+    final shopId = _requireShopId();
 
     return db.delete(
       'product_variants',
-      where: 'id = ?',
-      whereArgs: [id],
+      where:
+      'id = ? AND shopId = ?',
+      whereArgs: [
+        id,
+        shopId,
+      ],
     );
   }
 
-  Future<void> deleteVariantsByProductId(
-      int productId,
+  // ============================================================
+  // VARIANT SEARCH
+  // ============================================================
+
+  Future<ProductVariant?>
+  getVariantByBarcode(
+      String barcode,
       ) async {
-    final Database db = await _databaseHelper.database;
+    final db = await _db.database;
+    final shopId = _requireShopId();
 
-    await db.delete(
+    final value = barcode.trim();
+
+    if (value.isEmpty) {
+      return null;
+    }
+
+    final result = await db.query(
       'product_variants',
-      where: 'productId = ?',
-      whereArgs: [productId],
+      where:
+      'barcode = ? AND shopId = ?',
+      whereArgs: [
+        value,
+        shopId,
+      ],
+      limit: 1,
+    );
+
+    if (result.isEmpty) {
+      return null;
+    }
+
+    return ProductVariant.fromMap(
+      result.first,
     );
   }
 
-  // =========================================================
+  Future<ProductVariant?>
+  getVariantBySku(
+      String sku,
+      ) async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final value = sku.trim();
+
+    if (value.isEmpty) {
+      return null;
+    }
+
+    final result = await db.query(
+      'product_variants',
+      where:
+      'sku = ? AND shopId = ?',
+      whereArgs: [
+        value,
+        shopId,
+      ],
+      limit: 1,
+    );
+
+    if (result.isEmpty) {
+      return null;
+    }
+
+    return ProductVariant.fromMap(
+      result.first,
+    );
+  }
+
+  Future<ProductVariant?>
+  searchVariantBySkuOrBarcode(
+      String query,
+      ) async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final value = query.trim();
+
+    if (value.isEmpty) {
+      return null;
+    }
+
+    final result = await db.query(
+      'product_variants',
+      where: '''
+        shopId = ?
+        AND (
+          sku = ?
+          OR barcode = ?
+        )
+      ''',
+      whereArgs: [
+        shopId,
+        value,
+        value,
+      ],
+      limit: 1,
+    );
+
+    if (result.isEmpty) {
+      return null;
+    }
+
+    return ProductVariant.fromMap(
+      result.first,
+    );
+  }
+
+  // ============================================================
+  // CLOUD → LOCAL VARIANT
+  // ============================================================
+
+  Future<int> upsertCloudVariant(
+      Map<String, dynamic> data, {
+        required int localProductId,
+      }) async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final cloudId =
+    data['cloudId']?.toString();
+
+    if (cloudId == null ||
+        cloudId.isEmpty) {
+      throw Exception(
+        'Cloud variant is missing cloudId.',
+      );
+    }
+
+    final isActive =
+    _toBool(
+      data['isActive'],
+    )
+        ? 1
+        : 0;
+
+    // ----------------------------------------------------------
+    // 1. MATCH BY CLOUD ID + SHOP ID
+    // ----------------------------------------------------------
+
+    final byCloudId =
+    await db.query(
+      'product_variants',
+      where:
+      'cloudId = ? AND shopId = ?',
+      whereArgs: [
+        cloudId,
+        shopId,
+      ],
+      limit: 1,
+    );
+
+    if (byCloudId.isNotEmpty) {
+      final localId =
+      byCloudId.first['id'] as int;
+
+      await db.update(
+        'product_variants',
+        {
+          'productId':
+          localProductId,
+          'sku': data['sku'],
+          'barcode':
+          data['barcode'],
+          'color': data['color'],
+          'size': data['size'],
+          'purchasePrice':
+          _toDouble(
+            data['purchasePrice'],
+          ),
+          'sellingPrice':
+          _toDouble(
+            data['sellingPrice'],
+          ),
+          'stock':
+          _toDouble(
+            data['stock'],
+          ),
+          'image': data['image'],
+          'isActive': isActive,
+          'cloudId': cloudId,
+          'shopId': shopId,
+        },
+        where:
+        'id = ? AND shopId = ?',
+        whereArgs: [
+          localId,
+          shopId,
+        ],
+      );
+
+      return localId;
+    }
+
+    // ----------------------------------------------------------
+    // 2. SAME DEVICE FALLBACK
+    // ----------------------------------------------------------
+
+    final sourceId =
+    int.tryParse(cloudId);
+
+    if (sourceId != null) {
+      final byLocalId =
+      await db.query(
+        'product_variants',
+        where:
+        'id = ? AND shopId = ?',
+        whereArgs: [
+          sourceId,
+          shopId,
+        ],
+        limit: 1,
+      );
+
+      if (byLocalId.isNotEmpty) {
+        final localSku =
+        byLocalId.first['sku']
+            ?.toString()
+            .trim();
+
+        final cloudSku =
+        data['sku']
+            ?.toString()
+            .trim();
+
+        final localBarcode =
+        byLocalId.first['barcode']
+            ?.toString()
+            .trim();
+
+        final cloudBarcode =
+        data['barcode']
+            ?.toString()
+            .trim();
+
+        final skuMatches =
+            cloudSku != null &&
+                cloudSku.isNotEmpty &&
+                localSku == cloudSku;
+
+        final barcodeMatches =
+            cloudBarcode != null &&
+                cloudBarcode.isNotEmpty &&
+                localBarcode ==
+                    cloudBarcode;
+
+        if (skuMatches ||
+            barcodeMatches) {
+          await db.update(
+            'product_variants',
+            {
+              'productId':
+              localProductId,
+              'sku': data['sku'],
+              'barcode':
+              data['barcode'],
+              'color': data['color'],
+              'size': data['size'],
+              'purchasePrice':
+              _toDouble(
+                data['purchasePrice'],
+              ),
+              'sellingPrice':
+              _toDouble(
+                data['sellingPrice'],
+              ),
+              'stock':
+              _toDouble(
+                data['stock'],
+              ),
+              'image':
+              data['image'],
+              'isActive':
+              isActive,
+              'cloudId':
+              cloudId,
+              'shopId':
+              shopId,
+            },
+            where:
+            'id = ? AND shopId = ?',
+            whereArgs: [
+              sourceId,
+              shopId,
+            ],
+          );
+
+          return sourceId;
+        }
+      }
+    }
+
+    // ----------------------------------------------------------
+    // 3. INSERT NEW VARIANT
+    // ----------------------------------------------------------
+
+    return db.insert(
+      'product_variants',
+      {
+        'productId':
+        localProductId,
+        'sku': data['sku'],
+        'barcode':
+        data['barcode'],
+        'color':
+        data['color'],
+        'size':
+        data['size'],
+        'purchasePrice':
+        _toDouble(
+          data['purchasePrice'],
+        ),
+        'sellingPrice':
+        _toDouble(
+          data['sellingPrice'],
+        ),
+        'stock':
+        _toDouble(
+          data['stock'],
+        ),
+        'image':
+        data['image'],
+        'isActive':
+        isActive,
+        'cloudId':
+        cloudId,
+        'shopId':
+        shopId,
+      },
+    );
+  }
+
+  // ============================================================
   // STOCK
-  // =========================================================
+  // ============================================================
 
   Future<int> updateVariantStock(
       int variantId,
-      int stock,
+      num stock,
       ) async {
-    final Database db = await _databaseHelper.database;
+    final db = await _db.database;
+    final shopId = _requireShopId();
 
     return db.update(
       'product_variants',
       {
-        'stock': stock,
+        'stock': stock.toDouble(),
       },
-      where: 'id = ?',
-      whereArgs: [variantId],
+      where:
+      'id = ? AND shopId = ?',
+      whereArgs: [
+        variantId,
+        shopId,
+      ],
     );
+  }
+
+  Future<int> increaseVariantStock(
+      int variantId,
+      double quantity,
+      ) async {
+    final variant =
+    await getVariantById(
+      variantId,
+    );
+
+    if (variant == null) {
+      throw Exception(
+        'Variant not found: $variantId',
+      );
+    }
+
+    return updateVariantStock(
+      variantId,
+      variant.stock + quantity,
+    );
+  }
+
+  Future<int> decreaseVariantStock(
+      int variantId,
+      double quantity,
+      ) async {
+    final variant =
+    await getVariantById(
+      variantId,
+    );
+
+    if (variant == null) {
+      throw Exception(
+        'Variant not found: $variantId',
+      );
+    }
+
+    final newStock =
+        variant.stock - quantity;
+
+    return updateVariantStock(
+      variantId,
+      newStock < 0
+          ? 0
+          : newStock,
+    );
+  }
+
+  // ============================================================
+  // LEGACY PRODUCT MIGRATION
+  // ============================================================
+
+  Future<int> migrateLegacyProductsToCurrentShop() async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final result = await db.update(
+      'products',
+      {
+        'shopId': shopId,
+      },
+      where: 'shopId IS NULL OR TRIM(shopId) = ?',
+      whereArgs: [''],
+    );
+
+    return result;
+  }
+
+  // ============================================================
+  // LEGACY VARIANT MIGRATION
+  // ============================================================
+
+  Future<int> migrateLegacyVariantsToCurrentShop() async {
+    final db = await _db.database;
+    final shopId = _requireShopId();
+
+    final result = await db.update(
+      'product_variants',
+      {
+        'shopId': shopId,
+      },
+      where: 'shopId IS NULL OR TRIM(shopId) = ?',
+      whereArgs: [''],
+    );
+
+    return result;
+  }
+
+  // ============================================================
+  // LEGACY DATA MIGRATION
+  // ============================================================
+
+  Future<Map<String, int>>
+  migrateLegacyProductDataToCurrentShop() async {
+    final products =
+    await migrateLegacyProductsToCurrentShop();
+
+    final variants =
+    await migrateLegacyVariantsToCurrentShop();
+
+    return {
+      'products': products,
+      'variants': variants,
+    };
+  }
+
+  // ============================================================
+  // HELPERS
+  // ============================================================
+
+  int _toInt(
+      dynamic value,
+      ) {
+    if (value is int) {
+      return value;
+    }
+
+    if (value is num) {
+      return value.toInt();
+    }
+
+    return int.tryParse(
+      value?.toString() ?? '',
+    ) ??
+        0;
+  }
+
+  int? _toNullableInt(
+      dynamic value,
+      ) {
+    if (value == null) {
+      return null;
+    }
+
+    if (value is int) {
+      return value;
+    }
+
+    if (value is num) {
+      return value.toInt();
+    }
+
+    return int.tryParse(
+      value.toString(),
+    );
+  }
+
+  double _toDouble(
+      dynamic value,
+      ) {
+    if (value is double) {
+      return value;
+    }
+
+    if (value is num) {
+      return value.toDouble();
+    }
+
+    return double.tryParse(
+      value?.toString() ?? '',
+    ) ??
+        0.0;
+  }
+
+  bool _toBool(
+      dynamic value,
+      ) {
+    if (value is bool) {
+      return value;
+    }
+
+    if (value is num) {
+      return value != 0;
+    }
+
+    final text =
+    value?.toString()
+        .toLowerCase()
+        .trim();
+
+    return text == 'true' ||
+        text == '1' ||
+        text == 'yes';
   }
 }

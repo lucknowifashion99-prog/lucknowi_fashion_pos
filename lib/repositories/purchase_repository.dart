@@ -1,10 +1,22 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../database/database_helper.dart';
+import '../services/shop_context_service.dart';
 
 class PurchaseRepository {
   final DatabaseHelper _databaseHelper =
       DatabaseHelper.instance;
+
+  final ShopContextService _shopContext =
+      ShopContextService.instance;
+
+  // =========================================================
+  // SHOP ID
+  // =========================================================
+
+  String _requireShopId() {
+    return _shopContext.requireShopId();
+  }
 
   // =========================================================
   // SAVE PURCHASE
@@ -22,7 +34,11 @@ class PurchaseRepository {
     required String createdAt,
     required List<PurchaseItemData> items,
   }) async {
-    final db = await _databaseHelper.database;
+    final db =
+    await _databaseHelper.database;
+
+    final String shopId =
+    _requireShopId();
 
     // -------------------------------------------------------
     // BASIC VALIDATION
@@ -52,6 +68,32 @@ class PurchaseRepository {
     return await db.transaction<int>(
           (txn) async {
         // =====================================================
+        // VALIDATE SUPPLIER
+        // =====================================================
+
+        if (supplierId != null &&
+            supplierId > 0) {
+          final supplierResult =
+          await txn.query(
+            'suppliers',
+            columns: ['id'],
+            where:
+            'id = ? AND shopId = ?',
+            whereArgs: [
+              supplierId,
+              shopId,
+            ],
+            limit: 1,
+          );
+
+          if (supplierResult.isEmpty) {
+            throw Exception(
+              'Supplier not found in current shop.',
+            );
+          }
+        }
+
+        // =====================================================
         // VALIDATE ALL ITEMS FIRST
         // =====================================================
 
@@ -64,7 +106,8 @@ class PurchaseRepository {
 
           if (item.quantity <= 0) {
             throw Exception(
-              'Invalid quantity for ${item.productName}.',
+              'Invalid quantity for '
+                  '${item.productName}.',
             );
           }
 
@@ -79,16 +122,20 @@ class PurchaseRepository {
           // CHECK VARIANT
           // ---------------------------------------------------
 
-          final variantResult = await txn.query(
+          final variantResult =
+          await txn.query(
             'product_variants',
             columns: [
               'id',
               'stock',
               'isActive',
+              'shopId',
             ],
-            where: 'id = ?',
+            where:
+            'id = ? AND shopId = ?',
             whereArgs: [
               item.variantId,
+              shopId,
             ],
             limit: 1,
           );
@@ -120,9 +167,11 @@ class PurchaseRepository {
         // CREATE PURCHASE HEADER
         // =====================================================
 
-        final purchaseId = await txn.insert(
+        final purchaseId =
+        await txn.insert(
           'purchases',
           {
+            'shopId': shopId,
             'invoiceNumber':
             invoiceNumber.trim(),
             'supplierId': supplierId,
@@ -156,9 +205,11 @@ class PurchaseRepository {
           await txn.insert(
             'purchase_items',
             {
+              'shopId': shopId,
               'purchaseId': purchaseId,
               'variantId': item.variantId,
-              'productName': item.productName,
+              'productName':
+              item.productName,
               'color': item.color,
               'size': item.size,
               'sku': item.sku,
@@ -186,12 +237,14 @@ class PurchaseRepository {
               stock = stock + ?,
               purchasePrice = ?
             WHERE id = ?
-            AND isActive = 1
+              AND shopId = ?
+              AND isActive = 1
             ''',
             [
               item.quantity,
               item.purchasePrice,
               item.variantId,
+              shopId,
             ],
           );
 
@@ -217,8 +270,13 @@ class PurchaseRepository {
     final db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
     return await db.query(
       'purchases',
+      where: 'shopId = ?',
+      whereArgs: [shopId],
       orderBy: 'id DESC',
     );
   }
@@ -234,11 +292,35 @@ class PurchaseRepository {
     final db =
     await _databaseHelper.database;
 
-    return await db.query(
-      'purchase_items',
-      where: 'purchaseId = ?',
+    final String shopId =
+    _requireShopId();
+
+    // First verify purchase belongs
+    // to current shop.
+    final purchaseCheck =
+    await db.query(
+      'purchases',
+      columns: ['id'],
+      where:
+      'id = ? AND shopId = ?',
       whereArgs: [
         purchaseId,
+        shopId,
+      ],
+      limit: 1,
+    );
+
+    if (purchaseCheck.isEmpty) {
+      return [];
+    }
+
+    return await db.query(
+      'purchase_items',
+      where:
+      'purchaseId = ? AND shopId = ?',
+      whereArgs: [
+        purchaseId,
+        shopId,
       ],
       orderBy: 'id ASC',
     );
@@ -255,11 +337,16 @@ class PurchaseRepository {
     final db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
     final result = await db.query(
       'purchases',
-      where: 'id = ?',
+      where:
+      'id = ? AND shopId = ?',
       whereArgs: [
         purchaseId,
+        shopId,
       ],
       limit: 1,
     );
@@ -272,7 +359,7 @@ class PurchaseRepository {
   }
 
   // =========================================================
-  // DELETE PURCHASE + RESTORE/REVERSE STOCK
+  // DELETE PURCHASE + REVERSE STOCK
   // =========================================================
 
   Future<void> deletePurchase(
@@ -280,6 +367,9 @@ class PurchaseRepository {
       ) async {
     final db =
     await _databaseHelper.database;
+
+    final String shopId =
+    _requireShopId();
 
     await db.transaction(
           (txn) async {
@@ -294,9 +384,11 @@ class PurchaseRepository {
             'id',
             'invoiceNumber',
           ],
-          where: 'id = ?',
+          where:
+          'id = ? AND shopId = ?',
           whereArgs: [
             purchaseId,
+            shopId,
           ],
           limit: 1,
         );
@@ -317,16 +409,19 @@ class PurchaseRepository {
         // GET PURCHASE ITEMS
         // ===================================================
 
-        final items = await txn.query(
+        final items =
+        await txn.query(
           'purchase_items',
           columns: [
             'variantId',
             'productName',
             'quantity',
           ],
-          where: 'purchaseId = ?',
+          where:
+          'purchaseId = ? AND shopId = ?',
           whereArgs: [
             purchaseId,
+            shopId,
           ],
         );
 
@@ -371,16 +466,23 @@ class PurchaseRepository {
             );
           }
 
+          // -------------------------------------------------
+          // CHECK CURRENT SHOP VARIANT
+          // -------------------------------------------------
+
           final variantResult =
           await txn.query(
             'product_variants',
             columns: [
               'stock',
               'isActive',
+              'shopId',
             ],
-            where: 'id = ?',
+            where:
+            'id = ? AND shopId = ?',
             whereArgs: [
               variantId,
+              shopId,
             ],
             limit: 1,
           );
@@ -393,8 +495,7 @@ class PurchaseRepository {
           }
 
           final currentStock =
-              (variantResult.first[
-              'stock']
+              (variantResult.first['stock']
               as num?)
                   ?.toInt() ??
                   0;
@@ -443,11 +544,13 @@ class PurchaseRepository {
             UPDATE product_variants
             SET stock = stock - ?
             WHERE id = ?
-            AND stock >= ?
+              AND shopId = ?
+              AND stock >= ?
             ''',
             [
               quantity,
               variantId,
+              shopId,
               quantity,
             ],
           );
@@ -461,15 +564,38 @@ class PurchaseRepository {
         }
 
         // ===================================================
+        // DELETE PURCHASE ITEMS
+        // ===================================================
+
+        final deletedItemRows =
+        await txn.delete(
+          'purchase_items',
+          where:
+          'purchaseId = ? AND shopId = ?',
+          whereArgs: [
+            purchaseId,
+            shopId,
+          ],
+        );
+
+        if (deletedItemRows <= 0) {
+          throw Exception(
+            'Purchase items deletion failed.',
+          );
+        }
+
+        // ===================================================
         // DELETE PURCHASE
         // ===================================================
 
         final deletedRows =
         await txn.delete(
           'purchases',
-          where: 'id = ?',
+          where:
+          'id = ? AND shopId = ?',
           whereArgs: [
             purchaseId,
+            shopId,
           ],
         );
 

@@ -2,21 +2,34 @@ import 'package:sqflite/sqflite.dart';
 
 import '../database/database_helper.dart';
 import '../models/staff.dart';
+import '../services/shop_context_service.dart';
 
 class StaffRepository {
   final DatabaseHelper _databaseHelper =
       DatabaseHelper.instance;
 
   // =========================================================
-  // GET ALL STAFF
+  // SHOP ID
+  // =========================================================
+
+  String _requireShopId() {
+    return ShopContextService.instance.requireShopId();
+  }
+
+  // =========================================================
+  // GET ALL STAFF - CURRENT SHOP ONLY
   // =========================================================
 
   Future<List<Staff>> getAll() async {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId = _requireShopId();
+
     final result = await db.query(
       'staff',
+      where: 'shopId = ?',
+      whereArgs: [shopId],
       orderBy: 'id DESC',
     );
 
@@ -26,13 +39,13 @@ class StaffRepository {
   }
 
   // =========================================================
-  // GET BY USERNAME
+  // GET BY USERNAME - CURRENT SHOP ONLY
   // =========================================================
 
   Future<Staff?> getByUsername(
       String username,
       ) async {
-    final cleanUsername =
+    final String cleanUsername =
     username.trim();
 
     if (cleanUsername.isEmpty) {
@@ -42,10 +55,15 @@ class StaffRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId = _requireShopId();
+
     final result = await db.query(
       'staff',
-      where: 'username = ?',
-      whereArgs: [cleanUsername],
+      where: 'username = ? AND shopId = ?',
+      whereArgs: [
+        cleanUsername,
+        shopId,
+      ],
       limit: 1,
     );
 
@@ -57,13 +75,13 @@ class StaffRepository {
   }
 
   // =========================================================
-  // GET STAFF BY PHONE NUMBER
+  // GET STAFF BY PHONE NUMBER - CURRENT SHOP ONLY
   // =========================================================
 
   Future<Staff?> getByPhoneNumber(
       String phoneNumber,
       ) async {
-    final cleanPhone =
+    final String cleanPhone =
     phoneNumber.trim();
 
     if (cleanPhone.isEmpty) {
@@ -73,10 +91,15 @@ class StaffRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId = _requireShopId();
+
     final result = await db.query(
       'staff',
-      where: 'phoneNumber = ?',
-      whereArgs: [cleanPhone],
+      where: 'phoneNumber = ? AND shopId = ?',
+      whereArgs: [
+        cleanPhone,
+        shopId,
+      ],
       limit: 1,
     );
 
@@ -88,13 +111,13 @@ class StaffRepository {
   }
 
   // =========================================================
-  // GET STAFF BY FIREBASE UID
+  // GET STAFF BY FIREBASE UID - CURRENT SHOP ONLY
   // =========================================================
 
   Future<Staff?> getByFirebaseUid(
       String firebaseUid,
       ) async {
-    final cleanUid =
+    final String cleanUid =
     firebaseUid.trim();
 
     if (cleanUid.isEmpty) {
@@ -104,10 +127,44 @@ class StaffRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId = _requireShopId();
+
     final result = await db.query(
       'staff',
-      where: 'firebaseUid = ?',
-      whereArgs: [cleanUid],
+      where: 'firebaseUid = ? AND shopId = ?',
+      whereArgs: [
+        cleanUid,
+        shopId,
+      ],
+      limit: 1,
+    );
+
+    if (result.isEmpty) {
+      return null;
+    }
+
+    return Staff.fromMap(result.first);
+  }
+
+  // =========================================================
+  // GET STAFF BY ID - CURRENT SHOP ONLY
+  // =========================================================
+
+  Future<Staff?> getById(
+      int id,
+      ) async {
+    final Database db =
+    await _databaseHelper.database;
+
+    final String shopId = _requireShopId();
+
+    final result = await db.query(
+      'staff',
+      where: 'id = ? AND shopId = ?',
+      whereArgs: [
+        id,
+        shopId,
+      ],
       limit: 1,
     );
 
@@ -130,14 +187,20 @@ class StaffRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId = _requireShopId();
+
     return await db.update(
       'staff',
       {
         'phoneNumber': phoneNumber.trim(),
         'firebaseUid': firebaseUid.trim(),
+        'shopId': shopId,
       },
-      where: 'id = ?',
-      whereArgs: [staffId],
+      where: 'id = ? AND shopId = ?',
+      whereArgs: [
+        staffId,
+        shopId,
+      ],
     );
   }
 
@@ -149,10 +212,15 @@ class StaffRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId = _requireShopId();
+
     final existing = await db.query(
       'staff',
-      where: 'username = ?',
-      whereArgs: ['admin'],
+      where: 'username = ? AND shopId = ?',
+      whereArgs: [
+        'admin',
+        shopId,
+      ],
       limit: 1,
     );
 
@@ -174,9 +242,13 @@ class StaffRepository {
           {
             'role': 'Admin',
             'isActive': 1,
+            'shopId': shopId,
           },
-          where: 'id = ?',
-          whereArgs: [adminId],
+          where: 'id = ? AND shopId = ?',
+          whereArgs: [
+            adminId,
+            shopId,
+          ],
         );
       }
 
@@ -190,6 +262,7 @@ class StaffRepository {
     await db.insert(
       'staff',
       {
+        'shopId': shopId,
         'name': 'Administrator',
         'username': 'admin',
         'password': 'admin123',
@@ -202,23 +275,30 @@ class StaffRepository {
   }
 
   // =========================================================
-  // LOGIN
+  // LOGIN - CURRENT SHOP ONLY
   // =========================================================
 
   Future<Staff?> login(
       String username,
       String password,
       ) async {
-    final cleanUsername =
+    final String cleanUsername =
     username.trim();
 
-    final cleanPassword =
+    final String cleanPassword =
     password.trim();
+
+    if (cleanUsername.isEmpty ||
+        cleanPassword.isEmpty) {
+      return null;
+    }
 
     await ensureDefaultAdmin();
 
     final Database db =
     await _databaseHelper.database;
+
+    final String shopId = _requireShopId();
 
     final result = await db.query(
       'staff',
@@ -226,10 +306,12 @@ class StaffRepository {
         username = ?
         AND password = ?
         AND isActive = 1
+        AND shopId = ?
       ''',
       whereArgs: [
         cleanUsername,
         cleanPassword,
+        shopId,
       ],
       limit: 1,
     );
@@ -251,9 +333,16 @@ class StaffRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId = _requireShopId();
+
+    final data = staff.toMap();
+
+    // Never trust shopId coming from the model.
+    data['shopId'] = shopId;
+
     return await db.insert(
       'staff',
-      staff.toMap(),
+      data,
     );
   }
 
@@ -267,11 +356,27 @@ class StaffRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId = _requireShopId();
+
+    if (staff.id == null) {
+      throw ArgumentError(
+        'Staff ID is required for update.',
+      );
+    }
+
+    final data = staff.toMap();
+
+    // Force current shop.
+    data['shopId'] = shopId;
+
     return await db.update(
       'staff',
-      staff.toMap(),
-      where: 'id = ?',
-      whereArgs: [staff.id],
+      data,
+      where: 'id = ? AND shopId = ?',
+      whereArgs: [
+        staff.id,
+        shopId,
+      ],
     );
   }
 
@@ -285,10 +390,15 @@ class StaffRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId = _requireShopId();
+
     return await db.delete(
       'staff',
-      where: 'id = ?',
-      whereArgs: [id],
+      where: 'id = ? AND shopId = ?',
+      whereArgs: [
+        id,
+        shopId,
+      ],
     );
   }
 
@@ -303,13 +413,42 @@ class StaffRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId = _requireShopId();
+
     return await db.update(
       'staff',
       {
         'isActive': active ? 1 : 0,
       },
-      where: 'id = ?',
-      whereArgs: [id],
+      where: 'id = ? AND shopId = ?',
+      whereArgs: [
+        id,
+        shopId,
+      ],
+    );
+  }
+
+  // =========================================================
+  // MIGRATE LEGACY STAFF
+  // =========================================================
+  // IMPORTANT:
+  // Run ONLY on an old device whose staff belong to the
+  // currently logged-in shop.
+  // =========================================================
+
+  Future<int> migrateLegacyStaffToCurrentShop() async {
+    final Database db =
+    await _databaseHelper.database;
+
+    final String shopId = _requireShopId();
+
+    return await db.update(
+      'staff',
+      {
+        'shopId': shopId,
+      },
+      where: 'shopId IS NULL OR TRIM(shopId) = ?',
+      whereArgs: [''],
     );
   }
 }

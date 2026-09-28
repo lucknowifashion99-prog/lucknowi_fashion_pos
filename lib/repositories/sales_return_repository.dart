@@ -5,10 +5,22 @@ import '../models/sale.dart';
 import '../models/sale_item.dart';
 import '../models/sales_return.dart';
 import '../models/sales_return_item.dart';
+import '../services/shop_context_service.dart';
 
 class SalesReturnRepository {
   final DatabaseHelper _databaseHelper =
       DatabaseHelper.instance;
+
+  final ShopContextService _shopContext =
+      ShopContextService.instance;
+
+  // =========================================================
+  // SHOP ID
+  // =========================================================
+
+  String _requireShopId() {
+    return _shopContext.requireShopId();
+  }
 
   // =========================================================
   // CREATE SALES RETURN
@@ -20,6 +32,8 @@ class SalesReturnRepository {
       ) async {
     final Database db =
     await _databaseHelper.database;
+
+    final String shopId = _requireShopId();
 
     if (items.isEmpty) {
       throw Exception(
@@ -35,8 +49,11 @@ class SalesReturnRepository {
 
         final saleResult = await txn.query(
           'sales',
-          where: 'id = ?',
-          whereArgs: [salesReturn.saleId],
+          where: 'id = ? AND shopId = ?',
+          whereArgs: [
+            salesReturn.saleId,
+            shopId,
+          ],
           limit: 1,
         );
 
@@ -108,10 +125,11 @@ class SalesReturnRepository {
           await txn.query(
             'sale_items',
             where:
-            'id = ? AND saleId = ?',
+            'id = ? AND saleId = ? AND shopId = ?',
             whereArgs: [
               item.saleItemId,
               salesReturn.saleId,
+              shopId,
             ],
             limit: 1,
           );
@@ -147,18 +165,22 @@ class SalesReturnRepository {
           await txn.rawQuery(
             '''
             SELECT COALESCE(
-              SUM(quantity),
+              SUM(sri.quantity),
               0
             ) AS returnedQuantity
             FROM sales_return_items sri
             INNER JOIN sales_returns sr
               ON sr.id = sri.returnId
             WHERE sri.saleItemId = ?
+              AND sri.shopId = ?
               AND sr.saleId = ?
+              AND sr.shopId = ?
             ''',
             [
               item.saleItemId,
+              shopId,
               salesReturn.saleId,
+              shopId,
             ],
           );
 
@@ -203,10 +225,13 @@ class SalesReturnRepository {
             columns: [
               'id',
               'isActive',
+              'shopId',
             ],
-            where: 'id = ?',
+            where:
+            'id = ? AND shopId = ?',
             whereArgs: [
               item.variantId,
+              shopId,
             ],
             limit: 1,
           );
@@ -234,8 +259,6 @@ class SalesReturnRepository {
           // RETURN AMOUNT
           // ===================================================
 
-          // saleItem.total already contains:
-          // selling price + GST amount.
           final double lineGross =
           saleItem.total.toDouble();
 
@@ -282,7 +305,8 @@ class SalesReturnRepository {
 
           final double perUnitNet =
               lineNet /
-                  saleItem.quantity.toDouble();
+                  saleItem.quantity
+                      .toDouble();
 
           // ---------------------------------------------------
           // RETURN REFUND
@@ -300,7 +324,8 @@ class SalesReturnRepository {
             discountShare *
                 (
                     item.quantity.toDouble() /
-                        saleItem.quantity.toDouble()
+                        saleItem.quantity
+                            .toDouble()
                 ),
           );
 
@@ -324,7 +349,12 @@ class SalesReturnRepository {
         // =====================================================
 
         final Map<String, dynamic> returnMap =
-        salesReturn.toMap();
+        Map<String, dynamic>.from(
+          salesReturn.toMap(),
+        );
+
+        // ALWAYS FORCE CURRENT SHOP
+        returnMap['shopId'] = shopId;
 
         returnMap['totalAmount'] =
             _roundMoney(calculatedTotal);
@@ -351,10 +381,16 @@ class SalesReturnRepository {
               calculation.saleItem;
 
           final Map<String, dynamic>
-          itemMap = item.toMap();
+          itemMap =
+          Map<String, dynamic>.from(
+            item.toMap(),
+          );
 
           itemMap['returnId'] =
               returnId;
+
+          // ALWAYS FORCE CURRENT SHOP
+          itemMap['shopId'] = shopId;
 
           // ---------------------------------------------------
           // ORIGINAL SELLING PRICE
@@ -410,10 +446,12 @@ class SalesReturnRepository {
             UPDATE product_variants
             SET stock = stock + ?
             WHERE id = ?
+              AND shopId = ?
             ''',
             [
               item.quantity,
               item.variantId,
+              shopId,
             ],
           );
 
@@ -439,8 +477,13 @@ class SalesReturnRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
     final result = await db.query(
       'sales_returns',
+      where: 'shopId = ?',
+      whereArgs: [shopId],
       orderBy: 'id DESC',
     );
 
@@ -461,10 +504,17 @@ class SalesReturnRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
     final result = await db.query(
       'sales_returns',
-      where: 'id = ?',
-      whereArgs: [id],
+      where:
+      'id = ? AND shopId = ?',
+      whereArgs: [
+        id,
+        shopId,
+      ],
       limit: 1,
     );
 
@@ -488,10 +538,36 @@ class SalesReturnRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
+    // First verify return belongs to
+    // current shop.
+    final returnCheck =
+    await db.query(
+      'sales_returns',
+      columns: ['id'],
+      where:
+      'id = ? AND shopId = ?',
+      whereArgs: [
+        returnId,
+        shopId,
+      ],
+      limit: 1,
+    );
+
+    if (returnCheck.isEmpty) {
+      return [];
+    }
+
     final result = await db.query(
       'sales_return_items',
-      where: 'returnId = ?',
-      whereArgs: [returnId],
+      where:
+      'returnId = ? AND shopId = ?',
+      whereArgs: [
+        returnId,
+        shopId,
+      ],
       orderBy: 'id ASC',
     );
 
@@ -514,10 +590,17 @@ class SalesReturnRepository {
     final Database db =
     await _databaseHelper.database;
 
+    final String shopId =
+    _requireShopId();
+
     final result = await db.query(
       'sales_returns',
-      where: 'saleId = ?',
-      whereArgs: [saleId],
+      where:
+      'saleId = ? AND shopId = ?',
+      whereArgs: [
+        saleId,
+        shopId,
+      ],
       orderBy: 'id DESC',
     );
 
@@ -538,7 +621,11 @@ class SalesReturnRepository {
     final Database db =
     await _databaseHelper.database;
 
-    final result = await db.rawQuery(
+    final String shopId =
+    _requireShopId();
+
+    final result =
+    await db.rawQuery(
       '''
       SELECT COALESCE(
         SUM(quantity),
@@ -546,8 +633,12 @@ class SalesReturnRepository {
       ) AS returnedQuantity
       FROM sales_return_items
       WHERE saleItemId = ?
+        AND shopId = ?
       ''',
-      [saleItemId],
+      [
+        saleItemId,
+        shopId,
+      ],
     );
 
     return _toInt(
@@ -560,7 +651,8 @@ class SalesReturnRepository {
   // GET AVAILABLE RETURN QUANTITY
   // =========================================================
 
-  Future<int> getAvailableReturnQuantity(
+  Future<int>
+  getAvailableReturnQuantity(
       SaleItem saleItem,
       ) async {
     final int returned =
@@ -588,14 +680,20 @@ class SalesReturnRepository {
     final Database db =
     await _databaseHelper.database;
 
-    final result = await db.rawQuery(
+    final String shopId =
+    _requireShopId();
+
+    final result =
+    await db.rawQuery(
       '''
       SELECT COALESCE(
         SUM(totalAmount),
         0
       ) AS total
       FROM sales_returns
+      WHERE shopId = ?
       ''',
+      [shopId],
     );
 
     return _toDouble(
@@ -612,16 +710,22 @@ class SalesReturnRepository {
     final Database db =
     await _databaseHelper.database;
 
-    final result = await db.rawQuery(
+    final String shopId =
+    _requireShopId();
+
+    final result =
+    await db.rawQuery(
       '''
       SELECT COALESCE(
         SUM(totalAmount),
         0
       ) AS total
       FROM sales_returns
-      WHERE date(createdAt) =
+      WHERE shopId = ?
+        AND date(createdAt) =
             date('now', 'localtime')
       ''',
+      [shopId],
     );
 
     return _toDouble(
@@ -638,11 +742,17 @@ class SalesReturnRepository {
     final Database db =
     await _databaseHelper.database;
 
-    final result = await db.rawQuery(
+    final String shopId =
+    _requireShopId();
+
+    final result =
+    await db.rawQuery(
       '''
       SELECT COUNT(*) AS total
       FROM sales_returns
+      WHERE shopId = ?
       ''',
+      [shopId],
     );
 
     return _toInt(
@@ -659,13 +769,19 @@ class SalesReturnRepository {
     final Database db =
     await _databaseHelper.database;
 
-    final result = await db.rawQuery(
+    final String shopId =
+    _requireShopId();
+
+    final result =
+    await db.rawQuery(
       '''
       SELECT COUNT(*) AS total
       FROM sales_returns
-      WHERE date(createdAt) =
+      WHERE shopId = ?
+        AND date(createdAt) =
             date('now', 'localtime')
       ''',
+      [shopId],
     );
 
     return _toInt(

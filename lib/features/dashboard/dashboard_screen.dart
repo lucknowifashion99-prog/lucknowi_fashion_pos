@@ -4,18 +4,20 @@ import 'package:provider/provider.dart';
 import '../auth/admin_guard.dart';
 
 import '../../providers/staff_provider.dart';
+import '../../models/staff_permission.dart';
 
 import '../reports/report_screen.dart';
 import '../purchase/purchase_screen.dart';
 import '../purchase/purchase_return_screen.dart';
 import '../master/product/product_screen.dart';
 import '../master/master_screen.dart';
-import '../sales/billing_screen.dart';
+import '../billing/billing_screen.dart';
 import '../sales/sales_history_screen.dart';
 import '../staff/staff_screen.dart';
 import '../settings/settings_screen.dart';
 
 import '../../screens/printer_screen.dart';
+import '../../screens/msg91_otp_test_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -79,6 +81,37 @@ class DashboardScreen extends StatelessWidget {
   }
 
   // =========================================================
+  // PERMISSION CHECK
+  // =========================================================
+
+  bool _can(StaffProvider provider, String permission) {
+    return provider.hasPermission(permission);
+  }
+
+  void _openIfAllowed(
+      BuildContext context,
+      StaffProvider provider,
+      String permission,
+      Widget page,
+      ) {
+    if (!_can(provider, permission)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('You do not have permission to access this section.'),
+        ),
+      );
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => page,
+      ),
+    );
+  }
+
+  // =========================================================
   // BUILD
   // =========================================================
 
@@ -100,6 +133,27 @@ class DashboardScreen extends StatelessWidget {
             ),
             centerTitle: true,
             actions: [
+              // =================================================
+              // MSG91 OTP TEST
+              // =================================================
+
+              IconButton(
+                tooltip: 'MSG91 OTP Test',
+                icon: const Icon(
+                  Icons.verified_user,
+                  color: Colors.deepPurple,
+                ),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          const Msg91OtpTestScreen(),
+                    ),
+                  );
+                },
+              ),
+
               // =================================================
               // STAFF PROFILE
               // =================================================
@@ -284,7 +338,8 @@ class DashboardScreen extends StatelessWidget {
                       // ADMIN + STAFF
                       // =============================================
 
-                      menuCard(
+                      if (_can(staffProvider, StaffPermissionType.billing))
+                        menuCard(
                         context,
                         'Billing',
                         Icons.point_of_sale,
@@ -305,7 +360,8 @@ class DashboardScreen extends StatelessWidget {
                       // ADMIN + STAFF
                       // =============================================
 
-                      menuCard(
+                      if (_can(staffProvider, StaffPermissionType.salesHistory))
+                        menuCard(
                         context,
                         'Sales History',
                         Icons.receipt_long,
@@ -326,7 +382,8 @@ class DashboardScreen extends StatelessWidget {
                       // ADMIN + STAFF
                       // =============================================
 
-                      menuCard(
+                      if (_can(staffProvider, StaffPermissionType.products))
+                        menuCard(
                         context,
                         'Products',
                         Icons.inventory_2,
@@ -347,21 +404,19 @@ class DashboardScreen extends StatelessWidget {
                       // ADMIN ONLY
                       // =============================================
 
-                      if (isAdmin)
+                      if (_can(staffProvider, StaffPermissionType.masterData))
                         menuCard(
                           context,
                           'Master Data',
                           Icons.dashboard_customize,
                           Colors.blue,
                               () {
-                            Navigator.push(
+                            _openIfAllowed(
                               context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                const AdminGuard(
-                                  child:
-                                  MasterScreen(),
-                                ),
+                              staffProvider,
+                              StaffPermissionType.masterData,
+                              const AdminGuard(
+                                child: MasterScreen(),
                               ),
                             );
                           },
@@ -372,21 +427,19 @@ class DashboardScreen extends StatelessWidget {
                       // ADMIN ONLY
                       // =============================================
 
-                      if (isAdmin)
+                      if (_can(staffProvider, StaffPermissionType.purchase))
                         menuCard(
                           context,
                           'Purchase',
                           Icons.shopping_cart,
                           Colors.purple,
                               () {
-                            Navigator.push(
+                            _openIfAllowed(
                               context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                const AdminGuard(
-                                  child:
-                                  PurchaseScreen(),
-                                ),
+                              staffProvider,
+                              StaffPermissionType.purchase,
+                              const AdminGuard(
+                                child: PurchaseScreen(),
                               ),
                             );
                           },
@@ -397,21 +450,19 @@ class DashboardScreen extends StatelessWidget {
                       // ADMIN ONLY
                       // =============================================
 
-                      if (isAdmin)
+                      if (_can(staffProvider, StaffPermissionType.purchaseReturn))
                         menuCard(
                           context,
                           'Purchase Return',
                           Icons.assignment_return,
                           Colors.deepOrange,
                               () {
-                            Navigator.push(
+                            _openIfAllowed(
                               context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                const AdminGuard(
-                                  child:
-                                  PurchaseReturnScreen(),
-                                ),
+                              staffProvider,
+                              StaffPermissionType.purchaseReturn,
+                              const AdminGuard(
+                                child: PurchaseReturnScreen(),
                               ),
                             );
                           },
@@ -422,21 +473,19 @@ class DashboardScreen extends StatelessWidget {
                       // ADMIN ONLY
                       // =============================================
 
-                      if (isAdmin)
+                      if (_can(staffProvider, StaffPermissionType.reports))
                         menuCard(
                           context,
                           'Reports',
                           Icons.bar_chart,
                           Colors.red,
                               () {
-                            Navigator.push(
+                            _openIfAllowed(
                               context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                const AdminGuard(
-                                  child:
-                                  ReportScreen(),
-                                ),
+                              staffProvider,
+                              StaffPermissionType.reports,
+                              const AdminGuard(
+                                child: ReportScreen(),
                               ),
                             );
                           },
@@ -447,7 +496,8 @@ class DashboardScreen extends StatelessWidget {
                       // ADMIN + STAFF
                       // =============================================
 
-                      menuCard(
+                      if (_can(staffProvider, StaffPermissionType.printer))
+                        menuCard(
                         context,
                         'Printer',
                         Icons.print,
@@ -468,21 +518,19 @@ class DashboardScreen extends StatelessWidget {
                       // ADMIN ONLY
                       // =============================================
 
-                      if (isAdmin)
+                      if (_can(staffProvider, StaffPermissionType.staffManagement))
                         menuCard(
                           context,
                           'Staff',
                           Icons.people,
                           Colors.deepPurple,
                               () {
-                            Navigator.push(
+                            _openIfAllowed(
                               context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                const AdminGuard(
-                                  child:
-                                  StaffScreen(),
-                                ),
+                              staffProvider,
+                              StaffPermissionType.staffManagement,
+                              const AdminGuard(
+                                child: StaffScreen(),
                               ),
                             );
                           },
@@ -493,21 +541,19 @@ class DashboardScreen extends StatelessWidget {
                       // ADMIN ONLY
                       // =============================================
 
-                      if (isAdmin)
+                      if (_can(staffProvider, StaffPermissionType.settings))
                         menuCard(
                           context,
                           'Settings',
                           Icons.settings,
                           Colors.blueGrey,
                               () {
-                            Navigator.push(
+                            _openIfAllowed(
                               context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                const AdminGuard(
-                                  child:
-                                  SettingsScreen(),
-                                ),
+                              staffProvider,
+                              StaffPermissionType.settings,
+                              const AdminGuard(
+                                child: SettingsScreen(),
                               ),
                             );
                           },

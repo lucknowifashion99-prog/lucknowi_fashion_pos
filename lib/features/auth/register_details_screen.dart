@@ -35,19 +35,20 @@ class _RegisterDetailsScreenState
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
-  final StaffRepository _staffRepository =
-  StaffRepository();
+  final StaffRepository _staffRepository = StaffRepository();
 
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _loading = false;
 
   String _usernameEmail(String username) {
-    final cleanUsername =
-    username.trim().toLowerCase();
-
+    final cleanUsername = username.trim().toLowerCase();
     return '$cleanUsername@lucknowifashion.app';
   }
+
+  // --------------------------------------------------
+  // VERIFY OTP
+  // --------------------------------------------------
 
   Future<User?> _verifyOtp() async {
     if (widget.firebaseUser != null) {
@@ -71,6 +72,83 @@ class _RegisterDetailsScreenState
     return userCredential.user;
   }
 
+  // --------------------------------------------------
+  // ENSURE FIREBASE EMAIL/PASSWORD LOGIN
+  //
+  // Existing phone account:
+  //   - If password provider exists -> update password
+  //   - If password provider does not exist -> link it
+  // --------------------------------------------------
+
+  Future<User> _ensureFirebasePassword({
+    required User user,
+    required String username,
+    required String password,
+  }) async {
+    final email = _usernameEmail(username);
+
+    final hasPasswordProvider = user.providerData.any(
+          (provider) => provider.providerId == 'password',
+    );
+
+    try {
+      // ------------------------------------------------
+      // PASSWORD PROVIDER ALREADY EXISTS
+      // ------------------------------------------------
+
+      if (hasPasswordProvider) {
+        await user.updatePassword(password);
+
+        // Refresh Firebase user information.
+        await user.reload();
+
+        return FirebaseAuth.instance.currentUser ?? user;
+      }
+
+      // ------------------------------------------------
+      // PASSWORD PROVIDER DOES NOT EXIST
+      // LINK EMAIL/PASSWORD
+      // ------------------------------------------------
+
+      final credential = EmailAuthProvider.credential(
+        email: email,
+        password: password,
+      );
+
+      final linkedUser =
+      await user.linkWithCredential(credential);
+
+      return linkedUser.user ?? user;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'email-already-in-use') {
+        throw Exception(
+          'This username is already connected to another Firebase account.',
+        );
+      }
+
+      if (e.code == 'provider-already-linked') {
+        // Provider became linked during the operation.
+        await user.reload();
+
+        return FirebaseAuth.instance.currentUser ?? user;
+      }
+
+      if (e.code == 'requires-recent-login') {
+        throw Exception(
+          'Please verify your mobile number again and try once more.',
+        );
+      }
+
+      throw Exception(
+        e.message ?? 'Unable to setup Firebase password login.',
+      );
+    }
+  }
+
+  // --------------------------------------------------
+  // CREATE LOCAL OWNER
+  // --------------------------------------------------
+
   Future<void> _createLocalOwner({
     required User user,
     required String username,
@@ -81,6 +159,17 @@ class _RegisterDetailsScreenState
     await _staffRepository.getByUsername(username);
 
     if (existingStaff != null) {
+      // If local staff already exists but Firebase UID is
+      // missing, link it.
+      if (existingStaff.firebaseUid != user.uid ||
+          existingStaff.phoneNumber != phoneNumber) {
+        await _staffRepository.linkFirebaseAccount(
+          staffId: existingStaff.id!,
+          phoneNumber: phoneNumber,
+          firebaseUid: user.uid,
+        );
+      }
+
       return;
     }
 
@@ -88,11 +177,18 @@ class _RegisterDetailsScreenState
     await _staffRepository.getByPhoneNumber(phoneNumber);
 
     if (existingPhone != null) {
+      if (existingPhone.firebaseUid != user.uid) {
+        await _staffRepository.linkFirebaseAccount(
+          staffId: existingPhone.id!,
+          phoneNumber: phoneNumber,
+          firebaseUid: user.uid,
+        );
+      }
+
       return;
     }
 
-    final now =
-    DateTime.now().toIso8601String();
+    final now = DateTime.now().toIso8601String();
 
     final owner = Staff(
       name: _shopNameController.text.trim(),
@@ -107,6 +203,10 @@ class _RegisterDetailsScreenState
 
     await _staffRepository.insert(owner);
   }
+
+  // --------------------------------------------------
+  // FINISH LOCAL LOGIN
+  // --------------------------------------------------
 
   Future<void> _finishLogin(
       User user,
@@ -129,6 +229,10 @@ class _RegisterDetailsScreenState
     }
   }
 
+  // --------------------------------------------------
+  // CREATE ACCOUNT
+  // --------------------------------------------------
+
   Future<void> _createAccount() async {
     if (!_formKey.currentState!.validate()) {
       return;
@@ -150,8 +254,11 @@ class _RegisterDetailsScreenState
     });
 
     try {
-      final verifiedUser =
-      await _verifyOtp();
+      // ------------------------------------------------
+      // VERIFY MOBILE
+      // ------------------------------------------------
+
+      final verifiedUser = await _verifyOtp();
 
       if (verifiedUser == null) {
         throw Exception(
@@ -162,9 +269,7 @@ class _RegisterDetailsScreenState
       User user = verifiedUser;
 
       final username =
-      _usernameController.text
-          .trim()
-          .toLowerCase();
+      _usernameController.text.trim().toLowerCase();
 
       final password =
           _passwordController.text;
@@ -179,8 +284,7 @@ class _RegisterDetailsScreenState
           FirebaseFirestore.instance;
 
       // --------------------------------------------------
-      // CHECK WHETHER THIS FIREBASE USER IS ALREADY
-      // REGISTERED
+      // CHECK EXISTING FIREBASE USER
       // --------------------------------------------------
 
       final existingUserSnapshot =
@@ -221,11 +325,28 @@ class _RegisterDetailsScreenState
           );
         }
 
-        // Use the existing username for local login.
-        final loginUsername =
-            existingUsername;
+        // ----------------------------------------------
+        // USE EXISTING USERNAME
+        // ----------------------------------------------
 
-        // Create local Owner/Admin if missing.
+        final loginUsername =
+        existingUsername.trim().toLowerCase();
+
+        // ----------------------------------------------
+        // IMPORTANT:
+        // CREATE / UPDATE FIREBASE PASSWORD
+        // ----------------------------------------------
+
+        user = await _ensureFirebasePassword(
+          user: user,
+          username: loginUsername,
+          password: password,
+        );
+
+        // ----------------------------------------------
+        // CREATE / LINK LOCAL OWNER
+        // ----------------------------------------------
+
         await _createLocalOwner(
           user: user,
           username: loginUsername,
@@ -233,7 +354,10 @@ class _RegisterDetailsScreenState
           phoneNumber: phoneNumber,
         );
 
-        // Login local POS session.
+        // ----------------------------------------------
+        // LOGIN LOCAL POS
+        // ----------------------------------------------
+
         await _finishLogin(
           user,
           loginUsername,
@@ -261,13 +385,19 @@ class _RegisterDetailsScreenState
       final email =
       _usernameEmail(username);
 
-      // Check whether password provider is already linked.
+      // --------------------------------------------------
+      // CHECK PASSWORD PROVIDER
+      // --------------------------------------------------
+
       final hasPasswordProvider =
       user.providerData.any(
             (provider) =>
-        provider.providerId ==
-            'password',
+        provider.providerId == 'password',
       );
+
+      // --------------------------------------------------
+      // LINK EMAIL/PASSWORD
+      // --------------------------------------------------
 
       if (!hasPasswordProvider) {
         try {
@@ -385,6 +515,10 @@ class _RegisterDetailsScreenState
         _loading = false;
       });
 
+      // --------------------------------------------------
+      // ACCOUNT CREATED DIALOG
+      // --------------------------------------------------
+
       await showDialog(
         context: context,
         barrierDismissible: false,
@@ -460,8 +594,9 @@ class _RegisterDetailsScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title:
-        const Text('Complete Registration'),
+        title: const Text(
+          'Complete Registration',
+        ),
         centerTitle: true,
       ),
       body: SafeArea(
@@ -544,8 +679,7 @@ class _RegisterDetailsScreenState
                             controller:
                             _otpController,
                             keyboardType:
-                            TextInputType
-                                .number,
+                            TextInputType.number,
                             maxLength: 6,
                             decoration:
                             const InputDecoration(
@@ -553,8 +687,9 @@ class _RegisterDetailsScreenState
                               hintText:
                               'Enter 6-digit OTP',
                               prefixIcon:
-                              Icon(Icons
-                                  .lock_clock),
+                              Icon(
+                                Icons.lock_clock,
+                              ),
                               border:
                               OutlineInputBorder(),
                               counterText: '',
@@ -579,11 +714,11 @@ class _RegisterDetailsScreenState
                             double.infinity,
                             padding:
                             const EdgeInsets.all(
-                                13),
+                              13,
+                            ),
                             decoration:
                             BoxDecoration(
-                              color: Colors
-                                  .green
+                              color: Colors.green
                                   .withValues(
                                 alpha: 0.10,
                               ),
@@ -591,8 +726,7 @@ class _RegisterDetailsScreenState
                               BorderRadius
                                   .circular(10),
                             ),
-                            child:
-                            const Row(
+                            child: const Row(
                               children: [
                                 Icon(
                                   Icons.verified,
@@ -609,8 +743,7 @@ class _RegisterDetailsScreenState
                                     color:
                                     Colors.green,
                                     fontWeight:
-                                    FontWeight
-                                        .bold,
+                                    FontWeight.bold,
                                   ),
                                 ),
                               ],
@@ -625,8 +758,7 @@ class _RegisterDetailsScreenState
                           controller:
                           _shopNameController,
                           textInputAction:
-                          TextInputAction
-                              .next,
+                          TextInputAction.next,
                           decoration:
                           const InputDecoration(
                             labelText:
@@ -659,8 +791,7 @@ class _RegisterDetailsScreenState
                           controller:
                           _usernameController,
                           textInputAction:
-                          TextInputAction
-                              .next,
+                          TextInputAction.next,
                           decoration:
                           const InputDecoration(
                             labelText:
@@ -668,8 +799,9 @@ class _RegisterDetailsScreenState
                             hintText:
                             'yourshop',
                             prefixIcon:
-                            Icon(Icons
-                                .account_circle),
+                            Icon(
+                              Icons.account_circle,
+                            ),
                             border:
                             OutlineInputBorder(),
                           ),
@@ -684,8 +816,7 @@ class _RegisterDetailsScreenState
                               return 'Please enter username';
                             }
 
-                            if (username
-                                .length <
+                            if (username.length <
                                 4) {
                               return 'Username must be at least 4 characters';
                             }
@@ -693,7 +824,8 @@ class _RegisterDetailsScreenState
                             if (!RegExp(
                               r'^[a-zA-Z0-9._]+$',
                             ).hasMatch(
-                                username)) {
+                              username,
+                            )) {
                               return 'Only letters, numbers, . and _ allowed';
                             }
 
@@ -718,7 +850,8 @@ class _RegisterDetailsScreenState
                             'Minimum 6 characters',
                             prefixIcon:
                             const Icon(
-                                Icons.lock),
+                              Icons.lock,
+                            ),
                             suffixIcon:
                             IconButton(
                               onPressed: () {
@@ -769,8 +902,8 @@ class _RegisterDetailsScreenState
                             'Confirm Password',
                             prefixIcon:
                             const Icon(
-                                Icons
-                                    .lock_outline),
+                              Icons.lock_outline,
+                            ),
                             suffixIcon:
                             IconButton(
                               onPressed: () {
@@ -810,8 +943,7 @@ class _RegisterDetailsScreenState
                           double.infinity,
                           height: 52,
                           child:
-                          ElevatedButton
-                              .icon(
+                          ElevatedButton.icon(
                             onPressed:
                             _loading
                                 ? null

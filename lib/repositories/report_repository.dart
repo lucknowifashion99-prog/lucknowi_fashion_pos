@@ -1,10 +1,19 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../database/database_helper.dart';
+import '../services/shop_context_service.dart';
 
 class ReportRepository {
   final DatabaseHelper _databaseHelper =
       DatabaseHelper.instance;
+
+  final ShopContextService _shopContext =
+      ShopContextService.instance;
+
+  String _requireShopId() {
+    return _shopContext.requireShopId();
+  }
+
 
   // =========================================================
   // TODAY SALES - NET AFTER RETURNS
@@ -12,6 +21,7 @@ class ReportRepository {
 
   Future<double> getTodaySales() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT
@@ -20,7 +30,8 @@ class ReportRepository {
             (
               SELECT SUM(grandTotal)
               FROM sales
-              WHERE date(createdAt) =
+              WHERE shopId = '$shopId'
+                AND date(createdAt) =
                     date('now', 'localtime')
             ),
             0
@@ -30,7 +41,8 @@ class ReportRepository {
             (
               SELECT SUM(totalAmount)
               FROM sales_returns
-              WHERE date(createdAt) =
+              WHERE shopId = '$shopId'
+                AND date(createdAt) =
                     date('now', 'localtime')
             ),
             0
@@ -47,6 +59,7 @@ class ReportRepository {
 
   Future<double> getTodayPurchase() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT COALESCE(
@@ -54,7 +67,8 @@ class ReportRepository {
         0
       ) AS total
       FROM purchases
-      WHERE date(createdAt) =
+      WHERE shopId = '$shopId'
+        AND date(createdAt) =
             date('now', 'localtime')
     ''');
 
@@ -67,6 +81,7 @@ class ReportRepository {
 
   Future<double> getTodayReturns() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT COALESCE(
@@ -74,7 +89,8 @@ class ReportRepository {
         0
       ) AS total
       FROM sales_returns
-      WHERE date(createdAt) =
+      WHERE shopId = '$shopId'
+        AND date(createdAt) =
             date('now', 'localtime')
     ''');
 
@@ -87,6 +103,7 @@ class ReportRepository {
 
   Future<double> getMonthlyReturns() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT COALESCE(
@@ -94,7 +111,8 @@ class ReportRepository {
         0
       ) AS total
       FROM sales_returns
-      WHERE strftime(
+      WHERE shopId = '$shopId'
+        AND strftime(
         '%Y-%m',
         createdAt
       ) = strftime(
@@ -113,6 +131,7 @@ class ReportRepository {
 
   Future<double> getMonthlySales() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT
@@ -121,7 +140,8 @@ class ReportRepository {
             (
               SELECT SUM(grandTotal)
               FROM sales
-              WHERE strftime(
+              WHERE shopId = '$shopId'
+                AND strftime(
                 '%Y-%m',
                 createdAt
               ) = strftime(
@@ -137,7 +157,8 @@ class ReportRepository {
             (
               SELECT SUM(totalAmount)
               FROM sales_returns
-              WHERE strftime(
+              WHERE shopId = '$shopId'
+                AND strftime(
                 '%Y-%m',
                 createdAt
               ) = strftime(
@@ -160,6 +181,7 @@ class ReportRepository {
 
   Future<double> getMonthlyPurchase() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT COALESCE(
@@ -167,7 +189,8 @@ class ReportRepository {
         0
       ) AS total
       FROM purchases
-      WHERE strftime(
+      WHERE shopId = '$shopId'
+        AND strftime(
         '%Y-%m',
         createdAt
       ) = strftime(
@@ -186,6 +209,7 @@ class ReportRepository {
 
   Future<double> getTodayProfit() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
     SELECT
@@ -213,9 +237,11 @@ class ReportRepository {
 
             INNER JOIN sales s
               ON s.id = si.saleId
+             AND s.shopId = '$shopId'
 
             LEFT JOIN product_variants pv
               ON pv.id = si.variantId
+             AND pv.shopId = '$shopId'
 
             WHERE date(s.createdAt) =
                   date('now', 'localtime')
@@ -248,12 +274,15 @@ class ReportRepository {
 
             INNER JOIN sales_returns sr
               ON sr.id = sri.returnId
+             AND sr.shopId = '$shopId'
 
             INNER JOIN sale_items si
               ON si.id = sri.saleItemId
+             AND si.shopId = '$shopId'
 
             LEFT JOIN product_variants pv
               ON pv.id = si.variantId
+             AND pv.shopId = '$shopId'
 
             WHERE date(sr.createdAt) =
                   date('now', 'localtime')
@@ -320,6 +349,7 @@ class ReportRepository {
 
             INNER JOIN sales_returns sr
               ON sr.id = sri.returnId
+             AND sr.shopId = '$shopId'
 
             INNER JOIN sales originalSale
               ON originalSale.id = sr.saleId
@@ -346,6 +376,7 @@ class ReportRepository {
 
   Future<double> getMonthlyProfit() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
     SELECT
@@ -373,9 +404,11 @@ class ReportRepository {
 
             INNER JOIN sales s
               ON s.id = si.saleId
+             AND s.shopId = '$shopId'
 
             LEFT JOIN product_variants pv
               ON pv.id = si.variantId
+             AND pv.shopId = '$shopId'
 
             WHERE strftime(
               '%Y-%m',
@@ -414,12 +447,15 @@ class ReportRepository {
 
             INNER JOIN sales_returns sr
               ON sr.id = sri.returnId
+             AND sr.shopId = '$shopId'
 
             INNER JOIN sale_items si
               ON si.id = sri.saleItemId
+             AND si.shopId = '$shopId'
 
             LEFT JOIN product_variants pv
               ON pv.id = si.variantId
+             AND pv.shopId = '$shopId'
 
             WHERE strftime(
               '%Y-%m',
@@ -494,6 +530,7 @@ class ReportRepository {
 
             INNER JOIN sales_returns sr
               ON sr.id = sri.returnId
+             AND sr.shopId = '$shopId'
 
             INNER JOIN sales originalSale
               ON originalSale.id = sr.saleId
@@ -526,6 +563,7 @@ class ReportRepository {
 
   Future<int> getCurrentStock() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT COALESCE(
@@ -533,7 +571,8 @@ class ReportRepository {
         0
       ) AS total
       FROM product_variants
-      WHERE isActive = 1
+      WHERE shopId = '$shopId'
+        AND isActive = 1
     ''');
 
     return _toInt(result.first['total']);
@@ -547,12 +586,14 @@ class ReportRepository {
     int threshold = 5,
   }) async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery(
       '''
       SELECT COUNT(*) AS total
       FROM product_variants
-      WHERE isActive = 1
+      WHERE shopId = '$shopId'
+        AND isActive = 1
       AND stock <= ?
       ''',
       [threshold],
@@ -567,10 +608,12 @@ class ReportRepository {
 
   Future<int> getTotalProducts() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT COUNT(*) AS total
       FROM products
+      WHERE shopId = '$shopId'
     ''');
 
     return _toInt(result.first['total']);
@@ -582,11 +625,13 @@ class ReportRepository {
 
   Future<int> getTotalVariants() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT COUNT(*) AS total
       FROM product_variants
-      WHERE isActive = 1
+      WHERE shopId = '$shopId'
+        AND isActive = 1
     ''');
 
     return _toInt(result.first['total']);
@@ -598,10 +643,12 @@ class ReportRepository {
 
   Future<int> getTotalSuppliers() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT COUNT(*) AS total
       FROM suppliers
+      WHERE shopId = '$shopId'
     ''');
 
     return _toInt(result.first['total']);
@@ -613,10 +660,12 @@ class ReportRepository {
 
   Future<int> getTotalCustomers() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT COUNT(*) AS total
       FROM customers
+      WHERE shopId = '$shopId'
     ''');
 
     return _toInt(result.first['total']);
@@ -631,6 +680,7 @@ class ReportRepository {
     int limit = 5,
   }) async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     return await db.rawQuery(
       '''
@@ -643,7 +693,8 @@ class ReportRepository {
           (
             SELECT SUM(sri.quantity)
             FROM sales_return_items sri
-            WHERE sri.productName =
+            WHERE sri.shopId = '$shopId'
+              AND sri.productName =
                   base.productName
           ),
           0
@@ -690,6 +741,7 @@ class ReportRepository {
               0
             ) AS soldAmount
           FROM sale_items
+          WHERE shopId = '$shopId'
           GROUP BY productName
         ) base
 
@@ -725,6 +777,7 @@ class ReportRepository {
     int threshold = 5,
   }) async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     return await db.rawQuery(
       '''
@@ -740,8 +793,10 @@ class ReportRepository {
 
       INNER JOIN products p
         ON p.id = pv.productId
+       AND p.shopId = '$shopId'
 
-      WHERE pv.isActive = 1
+      WHERE pv.shopId = '$shopId'
+      AND pv.isActive = 1
       AND pv.stock <= ?
 
       ORDER BY pv.stock ASC
@@ -758,6 +813,7 @@ class ReportRepository {
   Future<List<Map<String, dynamic>>>
   getStaffWiseSales() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     return await db.rawQuery('''
       SELECT
@@ -788,8 +844,11 @@ class ReportRepository {
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
+               AND originalSale.shopId = '$shopId'
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
             ),
             0
@@ -809,8 +868,11 @@ class ReportRepository {
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
+               AND originalSale.shopId = '$shopId'
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
             ),
             0
@@ -825,8 +887,10 @@ class ReportRepository {
 
               INNER JOIN sales s2
                 ON s2.id = si2.saleId
+               AND s2.shopId = '$shopId'
 
-              WHERE s2.staffId =
+              WHERE s2.shopId = '$shopId'
+                    AND s2.staffId =
                     s.staffId
             ),
             0
@@ -839,11 +903,14 @@ class ReportRepository {
 
               INNER JOIN sales_returns sr
                 ON sr.id = sri.returnId
+               AND sr.shopId = '$shopId'
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
             ),
             0
@@ -871,11 +938,13 @@ class ReportRepository {
 
               INNER JOIN sales s3
                 ON s3.id = si3.saleId
+               AND s3.shopId = '$shopId'
 
               LEFT JOIN product_variants pv3
                 ON pv3.id = si3.variantId
 
-              WHERE s3.staffId =
+              WHERE s3.shopId = '$shopId'
+                    AND s3.staffId =
                     s.staffId
             ),
             0
@@ -903,9 +972,11 @@ class ReportRepository {
 
               INNER JOIN sales_returns sr
                 ON sr.id = sri.returnId
+               AND sr.shopId = '$shopId'
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
 
               INNER JOIN sale_items originalItem
                 ON originalItem.id =
@@ -915,7 +986,8 @@ class ReportRepository {
                 ON originalVariant.id =
                    originalItem.variantId
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
             ),
             0
@@ -927,7 +999,8 @@ class ReportRepository {
             (
               SELECT SUM(s4.discount)
               FROM sales s4
-              WHERE s4.staffId =
+              WHERE s4.shopId = '$shopId'
+                    AND s4.staffId =
                     s.staffId
             ),
             0
@@ -938,6 +1011,9 @@ class ReportRepository {
 
       LEFT JOIN staff st
         ON st.id = s.staffId
+       AND st.shopId = '$shopId'
+
+      WHERE s.shopId = '$shopId'
 
       GROUP BY
         s.staffId,
@@ -955,6 +1031,7 @@ class ReportRepository {
   Future<List<Map<String, dynamic>>>
   getTodayStaffWiseSales() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     return await db.rawQuery('''
       SELECT
@@ -985,8 +1062,11 @@ class ReportRepository {
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
+               AND originalSale.shopId = '$shopId'
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
 
               AND date(sr.createdAt) =
@@ -1009,8 +1089,11 @@ class ReportRepository {
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
+               AND originalSale.shopId = '$shopId'
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
 
               AND date(sr.createdAt) =
@@ -1028,8 +1111,10 @@ class ReportRepository {
 
               INNER JOIN sales s2
                 ON s2.id = si2.saleId
+               AND s2.shopId = '$shopId'
 
-              WHERE s2.staffId =
+              WHERE s2.shopId = '$shopId'
+                    AND s2.staffId =
                     s.staffId
 
               AND date(s2.createdAt) =
@@ -1047,11 +1132,14 @@ class ReportRepository {
 
               INNER JOIN sales_returns sr
                 ON sr.id = sri.returnId
+               AND sr.shopId = '$shopId'
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
 
               AND date(sr.createdAt) =
@@ -1082,11 +1170,13 @@ class ReportRepository {
 
               INNER JOIN sales s3
                 ON s3.id = si3.saleId
+               AND s3.shopId = '$shopId'
 
               LEFT JOIN product_variants pv3
                 ON pv3.id = si3.variantId
 
-              WHERE s3.staffId =
+              WHERE s3.shopId = '$shopId'
+                    AND s3.staffId =
                     s.staffId
 
               AND date(s3.createdAt) =
@@ -1117,9 +1207,11 @@ class ReportRepository {
 
               INNER JOIN sales_returns sr
                 ON sr.id = sri.returnId
+               AND sr.shopId = '$shopId'
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
 
               INNER JOIN sale_items originalItem
                 ON originalItem.id =
@@ -1129,7 +1221,8 @@ class ReportRepository {
                 ON originalVariant.id =
                    originalItem.variantId
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
 
               AND date(sr.createdAt) =
@@ -1144,7 +1237,8 @@ class ReportRepository {
             (
               SELECT SUM(s4.discount)
               FROM sales s4
-              WHERE s4.staffId =
+              WHERE s4.shopId = '$shopId'
+                    AND s4.staffId =
                     s.staffId
 
               AND date(s4.createdAt) =
@@ -1158,8 +1252,10 @@ class ReportRepository {
 
       LEFT JOIN staff st
         ON st.id = s.staffId
+       AND st.shopId = '$shopId'
 
-      WHERE date(s.createdAt) =
+      WHERE s.shopId = '$shopId'
+        AND date(s.createdAt) =
             date('now', 'localtime')
 
       GROUP BY
@@ -1178,6 +1274,7 @@ class ReportRepository {
   Future<List<Map<String, dynamic>>>
   getMonthlyStaffWiseSales() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     return await db.rawQuery('''
       SELECT
@@ -1208,8 +1305,11 @@ class ReportRepository {
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
+               AND originalSale.shopId = '$shopId'
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
 
               AND strftime(
@@ -1238,8 +1338,11 @@ class ReportRepository {
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
+               AND originalSale.shopId = '$shopId'
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
 
               AND strftime(
@@ -1263,8 +1366,10 @@ class ReportRepository {
 
               INNER JOIN sales s2
                 ON s2.id = si2.saleId
+               AND s2.shopId = '$shopId'
 
-              WHERE s2.staffId =
+              WHERE s2.shopId = '$shopId'
+                    AND s2.staffId =
                     s.staffId
 
               AND strftime(
@@ -1288,11 +1393,14 @@ class ReportRepository {
 
               INNER JOIN sales_returns sr
                 ON sr.id = sri.returnId
+               AND sr.shopId = '$shopId'
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
 
               AND strftime(
@@ -1329,11 +1437,13 @@ class ReportRepository {
 
               INNER JOIN sales s3
                 ON s3.id = si3.saleId
+               AND s3.shopId = '$shopId'
 
               LEFT JOIN product_variants pv3
                 ON pv3.id = si3.variantId
 
-              WHERE s3.staffId =
+              WHERE s3.shopId = '$shopId'
+                    AND s3.staffId =
                     s.staffId
 
               AND strftime(
@@ -1370,9 +1480,11 @@ class ReportRepository {
 
               INNER JOIN sales_returns sr
                 ON sr.id = sri.returnId
+               AND sr.shopId = '$shopId'
 
               INNER JOIN sales originalSale
                 ON originalSale.id = sr.saleId
+               AND originalSale.shopId = '$shopId'
 
               INNER JOIN sale_items originalItem
                 ON originalItem.id =
@@ -1382,7 +1494,8 @@ class ReportRepository {
                 ON originalVariant.id =
                    originalItem.variantId
 
-              WHERE originalSale.staffId =
+              WHERE originalSale.shopId = '$shopId'
+                AND originalSale.staffId =
                     s.staffId
 
               AND strftime(
@@ -1403,7 +1516,8 @@ class ReportRepository {
             (
               SELECT SUM(s4.discount)
               FROM sales s4
-              WHERE s4.staffId =
+              WHERE s4.shopId = '$shopId'
+                    AND s4.staffId =
                     s.staffId
 
               AND strftime(
@@ -1423,8 +1537,10 @@ class ReportRepository {
 
       LEFT JOIN staff st
         ON st.id = s.staffId
+       AND st.shopId = '$shopId'
 
-      WHERE strftime(
+      WHERE s.shopId = '$shopId'
+        AND strftime(
         '%Y-%m',
         s.createdAt
       ) = strftime(
@@ -1450,6 +1566,7 @@ class ReportRepository {
       int staffId,
       ) async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery(
       '''
@@ -1459,7 +1576,8 @@ class ReportRepository {
             (
               SELECT SUM(grandTotal)
               FROM sales
-              WHERE staffId = ?
+              WHERE shopId = '$shopId'
+                AND staffId = ?
             ),
             0
           )
@@ -1472,7 +1590,8 @@ class ReportRepository {
               INNER JOIN sales s
                 ON s.id = sr.saleId
 
-              WHERE s.staffId = ?
+              WHERE s.shopId = '$shopId'
+                    AND s.staffId = ?
             ),
             0
           )
@@ -1497,12 +1616,14 @@ class ReportRepository {
       int staffId,
       ) async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery(
       '''
       SELECT COUNT(*) AS total
       FROM sales
-      WHERE staffId = ?
+      WHERE shopId = '$shopId'
+        AND staffId = ?
       ''',
       [staffId],
     );
@@ -1520,6 +1641,7 @@ class ReportRepository {
       int staffId,
       ) async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery(
       '''
@@ -1529,7 +1651,8 @@ class ReportRepository {
             (
               SELECT SUM(grandTotal)
               FROM sales
-              WHERE staffId = ?
+              WHERE shopId = '$shopId'
+                AND staffId = ?
               AND date(createdAt) =
                   date('now', 'localtime')
             ),
@@ -1544,7 +1667,8 @@ class ReportRepository {
               INNER JOIN sales s
                 ON s.id = sr.saleId
 
-              WHERE s.staffId = ?
+              WHERE s.shopId = '$shopId'
+                    AND s.staffId = ?
 
               AND date(sr.createdAt) =
                   date('now', 'localtime')
@@ -1572,12 +1696,14 @@ class ReportRepository {
       int staffId,
       ) async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery(
       '''
       SELECT COUNT(*) AS total
       FROM sales
-      WHERE staffId = ?
+      WHERE shopId = '$shopId'
+        AND staffId = ?
       AND date(createdAt) =
           date('now', 'localtime')
       ''',
@@ -1595,6 +1721,7 @@ class ReportRepository {
 
   Future<double> getTotalSales() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT
@@ -1603,6 +1730,7 @@ class ReportRepository {
             (
               SELECT SUM(grandTotal)
               FROM sales
+              WHERE shopId = '$shopId'
             ),
             0
           )
@@ -1611,6 +1739,7 @@ class ReportRepository {
             (
               SELECT SUM(totalAmount)
               FROM sales_returns
+              WHERE shopId = '$shopId'
             ),
             0
           )
@@ -1628,11 +1757,13 @@ class ReportRepository {
 
   Future<int> getTodaySalesCount() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT COUNT(*) AS total
       FROM sales
-      WHERE date(createdAt) =
+      WHERE shopId = '$shopId'
+        AND date(createdAt) =
             date('now', 'localtime')
     ''');
 
@@ -1647,10 +1778,12 @@ class ReportRepository {
 
   Future<int> getTotalSalesCount() async {
     final db = await _databaseHelper.database;
+    final String shopId = _requireShopId();
 
     final result = await db.rawQuery('''
       SELECT COUNT(*) AS total
       FROM sales
+      WHERE shopId = '$shopId'
     ''');
 
     return _toInt(

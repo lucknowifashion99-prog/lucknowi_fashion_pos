@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/staff.dart';
+import '../../models/staff_permission.dart';
 import '../../providers/staff_provider.dart';
 
 class StaffScreen extends StatefulWidget {
@@ -186,8 +187,8 @@ class _StaffScreenState extends State<StaffScreen> {
                                 return 'Please enter password';
                               }
 
-                              if (value.trim().length < 4) {
-                                return 'Password must be at least 4 characters';
+                              if (value.trim().length < 6) {
+                                return 'Password must be at least 6 characters';
                               }
 
                               return null;
@@ -378,6 +379,240 @@ class _StaffScreenState extends State<StaffScreen> {
       usernameController.dispose();
       passwordController.dispose();
       phoneController.dispose();
+    }
+  }
+
+  // =========================================================
+  // STAFF PERMISSIONS
+  // =========================================================
+
+  Future<void> _showPermissionsDialog(
+      Staff staff,
+      ) async {
+    if (staff.id == null) {
+      return;
+    }
+
+    final provider = context.read<StaffProvider>();
+
+    try {
+      final loadedPermissions =
+      await provider.getStaffPermissions(staff.id!);
+
+      if (!mounted) {
+        return;
+      }
+
+      final permissions =
+      Map<String, bool>.from(loadedPermissions);
+
+      await showDialog(
+        context: context,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (
+                context,
+                setDialogState,
+                ) {
+              final selectedCount = permissions.values
+                  .where((value) => value)
+                  .length;
+
+              final allSelected =
+                  selectedCount == StaffPermissionType.all.length;
+
+              return AlertDialog(
+                title: Row(
+                  children: [
+                    const Icon(Icons.security),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${staff.name} Permissions',
+                      ),
+                    ),
+                  ],
+                ),
+                content: SizedBox(
+                  width: 440,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            color: Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withValues(alpha: 0.08),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.info_outline),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  '$selectedCount/${StaffPermissionType.all.length} permissions selected',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 8),
+
+                        CheckboxListTile(
+                          value: allSelected,
+                          title: const Text(
+                            'Select All Permissions',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          secondary: const Icon(
+                            Icons.select_all,
+                          ),
+                          controlAffinity:
+                          ListTileControlAffinity.trailing,
+                          onChanged: (value) {
+                            final shouldSelect = value ?? false;
+
+                            setDialogState(() {
+                              for (final permission
+                              in StaffPermissionType.all) {
+                                permissions[permission] =
+                                    shouldSelect;
+                              }
+                            });
+                          },
+                        ),
+
+                        const Divider(),
+
+                        ...StaffPermissionType.all.map(
+                              (permission) {
+                            return CheckboxListTile(
+                              value:
+                              permissions[permission] ?? false,
+                              title: Text(permission),
+                              secondary: Icon(
+                                _permissionIcon(permission),
+                              ),
+                              controlAffinity:
+                              ListTileControlAffinity.trailing,
+                              onChanged: (value) {
+                                setDialogState(() {
+                                  permissions[permission] =
+                                      value ?? false;
+                                });
+                              },
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                    },
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () async {
+                      try {
+                        await provider.saveStaffPermissions(
+                          staffId: staff.id!,
+                          permissions: permissions,
+                        );
+
+                        if (!context.mounted) {
+                          return;
+                        }
+
+                        Navigator.pop(dialogContext);
+
+                        await provider.loadStaff();
+
+                        if (!mounted) {
+                          return;
+                        }
+
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Permissions saved successfully',
+                            ),
+                            backgroundColor: Colors.green,
+                          ),
+                        );
+                      } catch (e) {
+                        if (!context.mounted) {
+                          return;
+                        }
+
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Failed: $e'),
+                            backgroundColor: Colors.red,
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.save),
+                    label: const Text('Save'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to load permissions: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  IconData _permissionIcon(String permission) {
+    switch (permission) {
+      case StaffPermissionType.dashboard:
+        return Icons.dashboard;
+      case StaffPermissionType.billing:
+        return Icons.receipt_long;
+      case StaffPermissionType.salesHistory:
+        return Icons.history;
+      case StaffPermissionType.products:
+        return Icons.inventory_2;
+      case StaffPermissionType.masterData:
+        return Icons.category;
+      case StaffPermissionType.purchase:
+        return Icons.shopping_cart;
+      case StaffPermissionType.purchaseReturn:
+        return Icons.assignment_return;
+      case StaffPermissionType.reports:
+        return Icons.bar_chart;
+      case StaffPermissionType.printer:
+        return Icons.print;
+      case StaffPermissionType.staffManagement:
+        return Icons.people;
+      case StaffPermissionType.settings:
+        return Icons.settings;
+      default:
+        return Icons.lock_outline;
     }
   }
 
@@ -647,6 +882,42 @@ class _StaffScreenState extends State<StaffScreen> {
                 '@${staff.username} • ${staff.role}',
               ),
 
+              if (staff.id != null)
+                FutureBuilder<Map<String, bool>>(
+                  future: context
+                      .read<StaffProvider>()
+                      .getStaffPermissions(staff.id!),
+                  builder: (context, snapshot) {
+                    final values = snapshot.data?.values ??
+                        const <bool>[];
+                    final selected =
+                        values.where((value) => value).length;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.security,
+                            size: 14,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            snapshot.connectionState ==
+                                ConnectionState.waiting
+                                ? 'Permissions: ...'
+                                : 'Permissions: $selected/${StaffPermissionType.all.length}',
+                            style: const TextStyle(
+                              color: Colors.deepPurple,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+
               if (staff.phoneNumber != null &&
                   staff.phoneNumber!.isNotEmpty)
                 Padding(
@@ -705,6 +976,10 @@ class _StaffScreenState extends State<StaffScreen> {
               );
             }
 
+            if (value == 'permissions') {
+              _showPermissionsDialog(staff);
+            }
+
             if (value == 'status') {
               _changeStatus(
                 staff,
@@ -726,6 +1001,18 @@ class _StaffScreenState extends State<StaffScreen> {
                   ),
                   title: Text(
                     'Edit',
+                  ),
+                ),
+              ),
+
+              const PopupMenuItem(
+                value: 'permissions',
+                child: ListTile(
+                  leading: Icon(
+                    Icons.security,
+                  ),
+                  title: Text(
+                    'Permissions',
                   ),
                 ),
               ),

@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/material.dart';
 
 import '../models/color_model.dart';
@@ -6,27 +8,92 @@ import '../repositories/color_repository.dart';
 class ColorProvider extends ChangeNotifier {
   final ColorRepository _repository = ColorRepository();
 
-  List<ColorModel> _colors = [];
+  final List<ColorModel> _colors = [];
 
-  List<ColorModel> get colors => _colors;
+  // =========================================================
+  // COLORS
+  // =========================================================
+
+  UnmodifiableListView<ColorModel> get colors =>
+      UnmodifiableListView(_colors);
+
+  // =========================================================
+  // LOAD COLORS
+  // =========================================================
 
   Future<void> loadColors() async {
-    _colors = await _repository.getAll();
+    final result = await _repository.getAll();
+
+    _colors
+      ..clear()
+      ..addAll(result);
+
     notifyListeners();
   }
+
+  // =========================================================
+  // GET COLOR BY ID
+  // =========================================================
+
+  ColorModel? getColorById(int id) {
+    try {
+      return _colors.firstWhere(
+            (color) => color.id == id,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // =========================================================
+  // ADD COLOR
+  // =========================================================
 
   Future<void> addColor(ColorModel color) async {
     await _repository.insert(color);
     await loadColors();
   }
 
+  // =========================================================
+  // UPDATE COLOR
+  // =========================================================
+
   Future<void> updateColor(ColorModel color) async {
+    if (color.id == null) {
+      throw ArgumentError(
+        'Color ID is required for update.',
+      );
+    }
+
     await _repository.update(color);
     await loadColors();
   }
 
+  // =========================================================
+  // DELETE COLOR
+  // =========================================================
+
   Future<void> deleteColor(int id) async {
     await _repository.delete(id);
     await loadColors();
+  }
+
+  // =========================================================
+  // MIGRATE LEGACY COLORS
+  // =========================================================
+  // IMPORTANT:
+  // Use this only on the old device/data belonging to the
+  // currently logged-in shop.
+  // =========================================================
+
+  Future<int> migrateLegacyColors() async {
+    final migrated =
+    await _repository.migrateLegacyColorsToCurrentShop();
+
+    if (migrated > 0) {
+      await loadColors();
+    }
+
+    return migrated;
   }
 }
