@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import 'cloud_user_service.dart';
@@ -42,6 +43,9 @@ class StaffAccountService {
   final FirebaseFirestore _firestore =
       FirebaseFirestore.instance;
 
+  final FirebaseAuth _firebaseAuth =
+      FirebaseAuth.instance;
+
   // =========================================================
   // CREATE STAFF ACCOUNT
   // Existing Owner -> Staff/Admin
@@ -55,7 +59,8 @@ class StaffAccountService {
     String? phoneNumber,
   }) async {
     final cleanName = name.trim();
-    final cleanUsername = username.trim().toLowerCase();
+    final cleanUsername =
+    username.trim().toLowerCase();
     final cleanPassword = password.trim();
     final cleanRole = role.trim();
     final cleanPhone = phoneNumber?.trim();
@@ -163,49 +168,99 @@ class StaffAccountService {
 
     // -------------------------------------------------------
     // CREATE FIREBASE STAFF ACCOUNT
-    //
-    // IMPORTANT:
-    // createAccount() does NOT replace the current Owner
-    // session.
-    //
-    // DO NOT LOGIN AS THE NEW STAFF HERE.
-    // The Owner token must remain active so the Owner can
-    // create the staff profile.
     // -------------------------------------------------------
 
     String staffUid;
 
-    try {
-      final firebaseResult =
-      await _windowsAuth.createAccount(
-        username: cleanUsername,
-        password: cleanPassword,
-      );
+    if (!kIsWeb && Platform.isWindows) {
+      // =====================================================
+      // WINDOWS
+      // =====================================================
 
-      final createdUid =
-      firebaseResult?.uid?.trim();
-
-      if (createdUid == null ||
-          createdUid.isEmpty) {
-        throw Exception(
-          'Firebase did not return a staff UID.',
+      try {
+        final firebaseResult =
+        await _windowsAuth.createAccount(
+          username: cleanUsername,
+          password: cleanPassword,
         );
+
+        final createdUid =
+        firebaseResult?.uid?.trim();
+
+        if (createdUid == null ||
+            createdUid.isEmpty) {
+          throw Exception(
+            'Firebase did not return a staff UID.',
+          );
+        }
+
+        staffUid = createdUid;
+      } catch (e) {
+        final message =
+        e.toString().toLowerCase();
+
+        if (message.contains('email_exists') ||
+            message.contains('email exists') ||
+            message.contains('already exists')) {
+          throw Exception(
+            'This Staff ID already exists. '
+                'Please use another username.',
+          );
+        }
+
+        rethrow;
       }
+    } else {
+      // =====================================================
+      // ANDROID / NATIVE FIREBASE
+      // =====================================================
 
-      staffUid = createdUid;
-    } catch (e) {
-      final message = e.toString().toLowerCase();
-
-      if (message.contains('email_exists') ||
-          message.contains('email exists') ||
-          message.contains('already exists')) {
-        throw Exception(
-          'This Staff ID already exists. '
-              'Please use another username.',
+      try {
+        final credential =
+        await _firebaseAuth
+            .createUserWithEmailAndPassword(
+          email:
+          '${cleanUsername}@lucknowifashion.app',
+          password: cleanPassword,
         );
-      }
 
-      rethrow;
+        final uid =
+        credential.user?.uid.trim();
+
+        if (uid == null || uid.isEmpty) {
+          throw Exception(
+            'Firebase did not return a staff UID.',
+          );
+        }
+
+        staffUid = uid;
+
+        // Owner session remains the current Firebase
+        // session on Android only if this operation is
+        // performed from an authenticated Owner flow.
+        //
+        // Staff account creation through native Firebase
+        // switches FirebaseAuth.currentUser to the newly
+        // created staff. The application should restore
+        // Owner session after creating the staff account.
+        //
+        // This is handled by the caller/session layer.
+      } on FirebaseAuthException catch (e) {
+        if (e.code == 'email-already-in-use') {
+          throw Exception(
+            'This Staff ID already exists. '
+                'Please use another username.',
+          );
+        }
+
+        if (e.code == 'weak-password') {
+          throw Exception(
+            'Staff password must be at least 6 characters.',
+          );
+        }
+
+        rethrow;
+      }
     }
 
     // -------------------------------------------------------
@@ -229,29 +284,33 @@ class StaffAccountService {
       'updatedAt': now,
     };
 
-    try {
-      if (!kIsWeb && Platform.isWindows) {
-        // Current Owner token is still active here.
-        await _windowsFirestore.setDocument(
-          path: 'users/$staffUid',
-          fields: _toFirestoreFields(
-            cloudData,
-          ),
-        );
-      } else {
-        await _firestore
-            .collection('users')
-            .doc(staffUid)
-            .set(cloudData);
-      }
-    } catch (e) {
-      rethrow;
+    if (!kIsWeb && Platform.isWindows) {
+      // -----------------------------------------------------
+      // WINDOWS FIRESTORE REST
+      // -----------------------------------------------------
+
+      await _windowsFirestore.setDocument(
+        path: 'users/$staffUid',
+        fields: _toFirestoreFields(
+          cloudData,
+        ),
+      );
+    } else {
+      // -----------------------------------------------------
+      // ANDROID FIRESTORE
+      // -----------------------------------------------------
+
+      await _firestore
+          .collection('users')
+          .doc(staffUid)
+          .set(
+        cloudData,
+        SetOptions(merge: true),
+      );
     }
 
     // -------------------------------------------------------
-    // IMPORTANT:
-    // Owner session remains active.
-    // We do NOT login as staff.
+    // RETURN
     // -------------------------------------------------------
 
     return StaffAccountResult(
@@ -327,27 +386,55 @@ class StaffAccountService {
       );
     }
 
-    // -------------------------------------------------------
-    // CREATE OR RECOVER FIREBASE OWNER ACCOUNT
-    // -------------------------------------------------------
-    //
-    // New account:
-    //   createAccount() -> login()
-    //
-    // Existing account:
-    //   login() -> recover/complete Firestore documents
-    //
-    // This is important because your previous test already
-    // created the Firebase Auth account.
-    // -------------------------------------------------------
+    // =======================================================
+    // WINDOWS OWNER REGISTRATION
+    // =======================================================
 
+    if (!kIsWeb && Platform.isWindows) {
+      return await _createOwnerAccountWindows(
+        name: cleanName,
+        shopName: cleanShopName,
+        username: cleanUsername,
+        password: cleanPassword,
+        phoneNumber: cleanPhone,
+      );
+    }
+
+    // =======================================================
+    // ANDROID / NATIVE OWNER REGISTRATION
+    // =======================================================
+
+    return await _createOwnerAccountNative(
+      name: cleanName,
+      shopName: cleanShopName,
+      username: cleanUsername,
+      password: cleanPassword,
+      phoneNumber: cleanPhone,
+    );
+  }
+
+  // =========================================================
+  // WINDOWS OWNER ACCOUNT
+  // =========================================================
+
+  Future<StaffAccountResult> _createOwnerAccountWindows({
+    required String name,
+    required String shopName,
+    required String username,
+    required String password,
+    required String phoneNumber,
+  }) async {
     String ownerUid;
+
+    // -------------------------------------------------------
+    // CREATE OR RECOVER FIREBASE ACCOUNT
+    // -------------------------------------------------------
 
     try {
       final firebaseResult =
       await _windowsAuth.createAccount(
-        username: cleanUsername,
-        password: cleanPassword,
+        username: username,
+        password: password,
       );
 
       final createdUid =
@@ -361,8 +448,31 @@ class StaffAccountService {
       }
 
       ownerUid = createdUid;
+
+      // -----------------------------------------------------
+      // IMPORTANT:
+      // createAccount() deliberately does not replace the
+      // current session.
+      //
+      // Login as new Owner so Firestore REST has the new
+      // Owner access token.
+      // -----------------------------------------------------
+
+      final ownerLogin =
+      await _windowsAuth.login(
+        username: username,
+        password: password,
+      );
+
+      if (ownerLogin == null) {
+        throw Exception(
+          'Firebase account was created, but Owner login '
+              'could not be established.',
+        );
+      }
     } catch (e) {
-      final message = e.toString().toLowerCase();
+      final message =
+      e.toString().toLowerCase();
 
       final alreadyExists =
           message.contains('email_exists') ||
@@ -374,16 +484,13 @@ class StaffAccountService {
       }
 
       // -----------------------------------------------------
-      // ACCOUNT ALREADY EXISTS
-      //
-      // Recover the account created during the previous
-      // registration attempt.
+      // PREVIOUSLY CREATED ACCOUNT
       // -----------------------------------------------------
 
       final existingLogin =
       await _windowsAuth.login(
-        username: cleanUsername,
-        password: cleanPassword,
+        username: username,
+        password: password,
       );
 
       if (existingLogin == null) {
@@ -393,20 +500,191 @@ class StaffAccountService {
         );
       }
 
-      final existingUid =
-      existingLogin.uid.trim();
+      ownerUid =
+          existingLogin.uid.trim();
 
-      if (existingUid.isEmpty) {
+      if (ownerUid.isEmpty) {
         throw Exception(
           'Existing Firebase account did not return a UID.',
         );
       }
-
-      ownerUid = existingUid;
     }
 
     // -------------------------------------------------------
-    // NEW UNIQUE SHOP ID
+    // SHOP ID
+    // -------------------------------------------------------
+
+    final shopId =
+        'shop_$ownerUid';
+
+    final now =
+    DateTime.now().toIso8601String();
+
+    // -------------------------------------------------------
+    // USER DOCUMENT
+    // -------------------------------------------------------
+
+    final userData =
+    <String, dynamic>{
+      'uid': ownerUid,
+      'firebaseUid': ownerUid,
+      'shopId': shopId,
+      'name': name,
+      'username': username,
+      'phoneNumber': phoneNumber,
+      'role': 'Owner',
+      'isActive': true,
+      'createdAt': now,
+      'updatedAt': now,
+    };
+
+    // -------------------------------------------------------
+    // SHOP DOCUMENT
+    // -------------------------------------------------------
+
+    final shopData =
+    <String, dynamic>{
+      'shopId': shopId,
+      'ownerUid': ownerUid,
+      'ownerName': name,
+      'shopName': shopName,
+      'phoneNumber': phoneNumber,
+      'createdAt': now,
+      'updatedAt': now,
+      'isActive': true,
+    };
+
+    // -------------------------------------------------------
+    // VERIFY NEW OWNER SESSION
+    // -------------------------------------------------------
+
+    final token =
+        _windowsAuth.idToken;
+
+    if (token == null || token.isEmpty) {
+      throw Exception(
+        'Firebase Owner session was created, '
+            'but no access token is available.',
+      );
+    }
+
+    // -------------------------------------------------------
+    // USERS/{UID}
+    // -------------------------------------------------------
+
+    await _windowsFirestore.setDocument(
+      path: 'users/$ownerUid',
+      fields: _toFirestoreFields(
+        userData,
+      ),
+    );
+
+    // -------------------------------------------------------
+    // SHOPS/{SHOP_ID}
+    // -------------------------------------------------------
+
+    await _windowsFirestore.setDocument(
+      path: 'shops/$shopId',
+      fields: _toFirestoreFields(
+        shopData,
+      ),
+    );
+
+    // -------------------------------------------------------
+    // SET SHOP CONTEXT
+    // -------------------------------------------------------
+
+    ShopContextService.instance.setShop(
+      shopId,
+    );
+
+    return StaffAccountResult(
+      uid: ownerUid,
+      username: username,
+      role: 'Owner',
+      phoneNumber: phoneNumber,
+      shopId: shopId,
+    );
+  }
+
+  // =========================================================
+  // ANDROID / NATIVE OWNER ACCOUNT
+  // =========================================================
+
+  Future<StaffAccountResult> _createOwnerAccountNative({
+    required String name,
+    required String shopName,
+    required String username,
+    required String password,
+    required String phoneNumber,
+  }) async {
+    final email =
+        '$username@lucknowifashion.app';
+
+    UserCredential credential;
+
+    // -------------------------------------------------------
+    // CREATE FIREBASE ACCOUNT
+    // -------------------------------------------------------
+
+    try {
+      credential =
+      await _firebaseAuth
+          .createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'email-already-in-use') {
+        // ---------------------------------------------------
+        // ACCOUNT WAS CREATED IN A PREVIOUS ATTEMPT
+        // ---------------------------------------------------
+
+        try {
+          credential =
+          await _firebaseAuth
+              .signInWithEmailAndPassword(
+            email: email,
+            password: password,
+          );
+        } on FirebaseAuthException catch (_) {
+          throw Exception(
+            'This Owner account already exists, but login '
+                'failed. Please check the username and password.',
+          );
+        }
+      } else if (e.code == 'weak-password') {
+        throw Exception(
+          'Password must be at least 6 characters.',
+        );
+      } else if (e.code == 'invalid-email') {
+        throw Exception(
+          'Invalid username.',
+        );
+      } else {
+        throw Exception(
+          e.message ??
+              'Firebase Owner account creation failed.',
+        );
+      }
+    }
+
+    // -------------------------------------------------------
+    // UID
+    // -------------------------------------------------------
+
+    final ownerUid =
+    credential.user?.uid.trim();
+
+    if (ownerUid == null ||
+        ownerUid.isEmpty) {
+      throw Exception(
+        'Firebase did not return Owner UID.',
+      );
+    }
+
+    // -------------------------------------------------------
+    // SHOP ID
     // -------------------------------------------------------
 
     final shopId =
@@ -417,7 +695,6 @@ class StaffAccountService {
 
     // -------------------------------------------------------
     // OWNER USER DOCUMENT
-    // users/{ownerUid}
     // -------------------------------------------------------
 
     final userData =
@@ -425,9 +702,9 @@ class StaffAccountService {
       'uid': ownerUid,
       'firebaseUid': ownerUid,
       'shopId': shopId,
-      'name': cleanName,
-      'username': cleanUsername,
-      'phoneNumber': cleanPhone,
+      'name': name,
+      'username': username,
+      'phoneNumber': phoneNumber,
       'role': 'Owner',
       'isActive': true,
       'createdAt': now,
@@ -436,76 +713,46 @@ class StaffAccountService {
 
     // -------------------------------------------------------
     // SHOP DOCUMENT
-    // shops/{shopId}
     // -------------------------------------------------------
 
     final shopData =
     <String, dynamic>{
       'shopId': shopId,
       'ownerUid': ownerUid,
-      'ownerName': cleanName,
-      'shopName': cleanShopName,
-      'phoneNumber': cleanPhone,
+      'ownerName': name,
+      'shopName': shopName,
+      'phoneNumber': phoneNumber,
       'createdAt': now,
       'updatedAt': now,
       'isActive': true,
     };
 
     // -------------------------------------------------------
-    // WINDOWS
+    // FIRESTORE USER
     // -------------------------------------------------------
 
-    if (!kIsWeb && Platform.isWindows) {
-      // -----------------------------------------------------
-      // At this point _windowsAuth.login() has established
-      // the NEW OWNER session.
-      // -----------------------------------------------------
-
-      final token =
-          _windowsAuth.idToken;
-
-      if (token == null ||
-          token.isEmpty) {
-        throw Exception(
-          'Firebase Owner session was created, '
-              'but no access token is available.',
-        );
-      }
-
-      // -----------------------------------------------------
-      // CREATE / UPDATE OWNER USER DOCUMENT
-      // -----------------------------------------------------
-
-      await _windowsFirestore.setDocument(
-        path: 'users/$ownerUid',
-        fields: _toFirestoreFields(
-          userData,
-        ),
-      );
-
-      // -----------------------------------------------------
-      // CREATE / UPDATE SHOP DOCUMENT
-      // -----------------------------------------------------
-
-      await _windowsFirestore.setDocument(
-        path: 'shops/$shopId',
-        fields: _toFirestoreFields(
-          shopData,
-        ),
-      );
-    } else {
-      // -----------------------------------------------------
-      // ANDROID / NATIVE FIREBASE
-      // -----------------------------------------------------
-
-      throw UnsupportedError(
-        'Native Owner registration will be connected '
-            'through FirebaseAuth in the Android registration flow.',
-      );
-    }
+    await _firestore
+        .collection('users')
+        .doc(ownerUid)
+        .set(
+      userData,
+      SetOptions(merge: true),
+    );
 
     // -------------------------------------------------------
-    // SET CURRENT SHOP CONTEXT
+    // FIRESTORE SHOP
+    // -------------------------------------------------------
+
+    await _firestore
+        .collection('shops')
+        .doc(shopId)
+        .set(
+      shopData,
+      SetOptions(merge: true),
+    );
+
+    // -------------------------------------------------------
+    // SET SHOP CONTEXT
     // -------------------------------------------------------
 
     ShopContextService.instance.setShop(
@@ -513,14 +760,24 @@ class StaffAccountService {
     );
 
     // -------------------------------------------------------
-    // RETURN OWNER ACCOUNT RESULT
+    // SAVE CLOUD SESSION
     // -------------------------------------------------------
+
+    try {
+      await _cloudUser.saveCurrentUserSession(
+        userData,
+      );
+    } catch (e) {
+      debugPrint(
+        'Owner cloud session save warning: $e',
+      );
+    }
 
     return StaffAccountResult(
       uid: ownerUid,
-      username: cleanUsername,
+      username: username,
       role: 'Owner',
-      phoneNumber: cleanPhone,
+      phoneNumber: phoneNumber,
       shopId: shopId,
     );
   }

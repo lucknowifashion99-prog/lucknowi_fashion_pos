@@ -27,6 +27,8 @@ class _BillingScreenState extends State<BillingScreen> {
   final TextEditingController _searchController =
   TextEditingController();
 
+  final FocusNode _barcodeFocusNode = FocusNode();
+
   String _searchText = '';
   Product? _searchedProduct;
   ProductVariant? _searchedVariant;
@@ -46,6 +48,7 @@ class _BillingScreenState extends State<BillingScreen> {
   @override
   void dispose() {
     _searchController.dispose();
+    _barcodeFocusNode.dispose();
     super.dispose();
   }
 
@@ -137,6 +140,136 @@ class _BillingScreenState extends State<BillingScreen> {
     setState(() {
       _searchedProduct = product;
       _searchedVariant = variant;
+    });
+  }
+
+  // =====================================================
+  // BARCODE SCAN -> AUTO ADD TO CART
+  // =====================================================
+
+  Future<void> _scanAndAddToCart(String value) async {
+    final barcode = value.trim();
+
+    if (barcode.isEmpty) {
+      return;
+    }
+
+    final productProvider = context.read<ProductProvider>();
+
+    try {
+      final variant =
+          await productProvider.searchVariantBySkuOrBarcode(
+        barcode,
+      );
+
+      if (!mounted) return;
+
+      if (variant == null || variant.productId <= 0) {
+        _showBarcodeMessage(
+          'Barcode/SKU not found: $barcode',
+          isError: true,
+        );
+        _refocusBarcodeField();
+        return;
+      }
+
+      Product? product;
+
+      for (final item in productProvider.products) {
+        if (item.id == variant.productId) {
+          product = item;
+          break;
+        }
+      }
+
+      if (product == null) {
+        _showBarcodeMessage(
+          'Product not found for barcode: $barcode',
+          isError: true,
+        );
+        _refocusBarcodeField();
+        return;
+      }
+
+      if (variant.stock <= 0) {
+        _showBarcodeMessage(
+          '${product.name} (${variant.color} / ${variant.size}) is out of stock.',
+          isError: true,
+        );
+        _refocusBarcodeField();
+        return;
+      }
+
+      final cart = context.read<CartProvider>();
+      final existing = variant.id == null
+          ? null
+          : cart.getItem(variant.id!);
+
+      if (existing != null &&
+          existing.quantity >= variant.stock) {
+        _showBarcodeMessage(
+          'Only ${variant.stock} unit(s) available in stock.',
+          isError: true,
+        );
+        _refocusBarcodeField();
+        return;
+      }
+
+      cart.addItem(
+        product: product,
+        variant: variant,
+      );
+
+      if (!mounted) return;
+
+      _searchController.clear();
+
+      setState(() {
+        _searchText = '';
+        _searchedProduct = null;
+        _searchedVariant = null;
+      });
+
+      _showBarcodeMessage(
+        '${product.name} • ${variant.color} / ${variant.size} added to cart',
+      );
+
+      _refocusBarcodeField();
+    } catch (e) {
+      if (!mounted) return;
+
+      _showBarcodeMessage(
+        'Barcode scan failed: $e',
+        isError: true,
+      );
+
+      _refocusBarcodeField();
+    }
+  }
+
+  void _showBarcodeMessage(
+    String message, {
+    bool isError = false,
+  }) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor:
+              isError ? Colors.red : Colors.green,
+          duration: const Duration(seconds: 1),
+        ),
+      );
+  }
+
+  void _refocusBarcodeField() {
+    if (!mounted) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      _barcodeFocusNode.requestFocus();
     });
   }
 
@@ -541,10 +674,11 @@ class _BillingScreenState extends State<BillingScreen> {
 
   Widget _cartSection(
       BuildContext context,
-      CartProvider cart,
-      ) {
+      CartProvider cart, {
+      bool compact = false,
+      }) {
     return Container(
-      height: 230,
+      height: compact ? 145 : 230,
       decoration: BoxDecoration(
         border: Border(
           top: BorderSide(
@@ -555,11 +689,11 @@ class _BillingScreenState extends State<BillingScreen> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               16,
-              8,
+              compact ? 4 : 8,
               16,
-              4,
+              compact ? 2 : 4,
             ),
             child: Row(
               children: [
@@ -711,14 +845,57 @@ class _BillingScreenState extends State<BillingScreen> {
 
   Widget _summary(
       BuildContext context,
-      CartProvider cart,
-      ) {
+      CartProvider cart, {
+      bool compact = false,
+      }) {
+    if (compact) {
+      return Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 6,
+        ),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          boxShadow: const [
+            BoxShadow(
+              blurRadius: 8,
+              offset: Offset(0, -2),
+              color: Colors.black12,
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Total: ₹${cart.grandTotal.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 40,
+              child: ElevatedButton.icon(
+                onPressed:
+                    cart.items.isEmpty ? null : _openCheckout,
+                icon: const Icon(
+                  Icons.point_of_sale,
+                  size: 18,
+                ),
+                label: const Text('CHECKOUT'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Theme.of(context)
-            .colorScheme
-            .surface,
+        color: Theme.of(context).colorScheme.surface,
         boxShadow: const [
           BoxShadow(
             blurRadius: 8,
@@ -729,40 +906,26 @@ class _BillingScreenState extends State<BillingScreen> {
       ),
       child: Column(
         children: [
-          _summaryRow(
-            'Subtotal',
-            cart.subtotal,
-          ),
+          _summaryRow('Subtotal', cart.subtotal),
           const SizedBox(height: 5),
-          _summaryRow(
-            'GST',
-            cart.gst,
-          ),
+          _summaryRow('GST', cart.gst),
           const SizedBox(height: 5),
           Row(
             children: [
-              const Icon(
-                Icons.discount,
-                size: 20,
-              ),
+              const Icon(Icons.discount, size: 20),
               const SizedBox(width: 8),
               const Text(
                 'Discount',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
               const Spacer(),
               TextButton.icon(
                 onPressed: _showDiscountDialog,
-                icon: const Icon(
-                  Icons.edit,
-                  size: 17,
-                ),
+                icon: const Icon(Icons.edit, size: 17),
                 label: Text(
                   cart.discount > 0
                       ? '₹${cart.discount.toStringAsFixed(2)} '
-                      '(${cart.discountPercent.toStringAsFixed(2)}%)'
+                        '(${cart.discountPercent.toStringAsFixed(2)}%)'
                       : 'Add Discount',
                 ),
               ),
@@ -778,18 +941,11 @@ class _BillingScreenState extends State<BillingScreen> {
           SizedBox(
             width: double.infinity,
             height: 48,
-            child:
-            ElevatedButton.icon(
+            child: ElevatedButton.icon(
               onPressed:
-              cart.items.isEmpty
-                  ? null
-                  : _openCheckout,
-              icon: const Icon(
-                Icons.point_of_sale,
-              ),
-              label: const Text(
-                'CHECKOUT',
-              ),
+                  cart.items.isEmpty ? null : _openCheckout,
+              icon: const Icon(Icons.point_of_sale),
+              label: const Text('CHECKOUT'),
             ),
           ),
         ],
@@ -833,6 +989,9 @@ class _BillingScreenState extends State<BillingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final keyboardOpen =
+        MediaQuery.viewInsetsOf(context).bottom > 0;
+
     final productProvider =
     context.watch<ProductProvider>();
 
@@ -852,47 +1011,56 @@ class _BillingScreenState extends State<BillingScreen> {
       body: Column(
         children: [
           Padding(
-            padding:
-            const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              keyboardOpen ? 8 : 16,
+              16,
+              keyboardOpen ? 4 : 16,
+            ),
             child: TextField(
-              controller:
-              _searchController,
+              controller: _searchController,
+              focusNode: _barcodeFocusNode,
+              autofocus: false,
+              textInputAction: TextInputAction.done,
               onChanged: (value) {
                 setState(() {
                   _searchText = value;
                 });
                 _searchSkuOrBarcode(value);
               },
-              decoration:
-              InputDecoration(
-                hintText: 'Search Product',
-                prefixIcon:
-                const Icon(Icons.search),
-                suffixIcon:
-                _searchText.isNotEmpty
+              onSubmitted: (value) {
+                _scanAndAddToCart(value);
+              },
+              decoration: InputDecoration(
+                hintText: 'Scan Barcode / Enter SKU / Search Product',
+                prefixIcon: const Icon(
+                  Icons.qr_code_scanner,
+                ),
+                suffixIcon: _searchText.isNotEmpty
                     ? IconButton(
-                  onPressed: () {
-                    _searchController
-                        .clear();
+                        onPressed: () {
+                          _searchController.clear();
 
-                    setState(() {
-                      _searchText = '';
-                      _searchedProduct = null;
-                      _searchedVariant = null;
-                    });
-                  },
-                  icon:
-                  const Icon(
-                    Icons.clear,
-                  ),
-                )
-                    : null,
-                border:
-                OutlineInputBorder(
-                  borderRadius:
-                  BorderRadius.circular(
-                    14,
-                  ),
+                          setState(() {
+                            _searchText = '';
+                            _searchedProduct = null;
+                            _searchedVariant = null;
+                          });
+
+                          _refocusBarcodeField();
+                        },
+                        icon: const Icon(
+                          Icons.clear,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.keyboard,
+                      ),
+                helperText: keyboardOpen
+                    ? null
+                    : 'Barcode scanner: scan barcode and press Enter',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
             ),
@@ -1022,10 +1190,12 @@ class _BillingScreenState extends State<BillingScreen> {
           _cartSection(
             context,
             cart,
+            compact: keyboardOpen,
           ),
           _summary(
             context,
             cart,
+            compact: keyboardOpen,
           ),
         ],
       ),

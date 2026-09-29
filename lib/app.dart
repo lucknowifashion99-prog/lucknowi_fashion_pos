@@ -34,8 +34,50 @@ class LucknowiFashionApp extends StatelessWidget {
 // APP START SCREEN
 // =============================================================
 
-class _AppStartScreen extends StatelessWidget {
+class _AppStartScreen extends StatefulWidget {
   const _AppStartScreen();
+
+  @override
+  State<_AppStartScreen> createState() =>
+      _AppStartScreenState();
+}
+
+class _AppStartScreenState
+    extends State<_AppStartScreen> {
+
+  bool _checkingSession = true;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _restoreSession();
+  }
+
+  // ===========================================================
+  // RESTORE SAVED LOGIN SESSION
+  // ===========================================================
+
+  Future<void> _restoreSession() async {
+    try {
+      final staffProvider =
+      context.read<StaffProvider>();
+
+      await staffProvider.restoreSession();
+    } catch (e) {
+      debugPrint(
+        'App startup session restore failed: $e',
+      );
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _checkingSession = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,9 +87,45 @@ class _AppStartScreen extends StatelessWidget {
           staffProvider,
           child,
           ) {
+
+        // =====================================================
+        // CHECKING SAVED SESSION
+        // =====================================================
+
+        if (_checkingSession) {
+          return const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+
+                  SizedBox(height: 18),
+
+                  Text(
+                    'Checking saved login...',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        // =====================================================
+        // SESSION FOUND
+        // =====================================================
+
         if (staffProvider.isLoggedIn) {
           return const DashboardScreen();
         }
+
+        // =====================================================
+        // NO SESSION
+        // =====================================================
 
         return const WelcomeScreen();
       },

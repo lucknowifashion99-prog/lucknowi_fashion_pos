@@ -2,10 +2,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/customer.dart';
 import '../../models/sale.dart';
@@ -698,93 +700,90 @@ class _BillPreviewState extends State<BillPreview> {
                         Expanded(
                           child: SizedBox(
                             height: 48,
-                            child:
-                            OutlinedButton.icon(
+                            child: OutlinedButton.icon(
                               onPressed: () {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) =>
-                                        SalesReturnScreen(
-                                          sale: sale,
-                                        ),
+                                    builder: (_) => SalesReturnScreen(
+                                      sale: sale,
+                                    ),
                                   ),
                                 );
                               },
-                              icon: const Icon(
-                                Icons.assignment_return,
-                              ),
+                              icon: const Icon(Icons.assignment_return),
                               label: const Text(
                                 'RETURN SALE',
-                                style: TextStyle(
-                                  fontWeight:
-                                  FontWeight.bold,
-                                ),
+                                style: TextStyle(fontWeight: FontWeight.bold),
                               ),
-                              style:
-                              OutlinedButton.styleFrom(
-                                foregroundColor:
-                                Colors.red,
-                                side:
-                                const BorderSide(
-                                  color: Colors.red,
-                                ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.red,
+                                side: const BorderSide(color: Colors.red),
                               ),
                             ),
                           ),
                         ),
-
                         const SizedBox(width: 8),
-
                         Expanded(
                           child: SizedBox(
                             height: 48,
-                            child:
-                            ElevatedButton.icon(
-                              onPressed: () {
-                                _printBill(context);
-                              },
-                              icon: const Icon(
-                                Icons.print,
-                              ),
+                            child: ElevatedButton.icon(
+                              onPressed: () => _printBill(context),
+                              icon: const Icon(Icons.print),
                               label: const Text(
                                 'PRINT',
-                                style: TextStyle(
-                                  fontWeight:
-                                  FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(width: 8),
-
-                        Expanded(
-                          child: SizedBox(
-                            height: 48,
-                            child:
-                            OutlinedButton.icon(
-                              onPressed: () {
-                                Navigator.pop(
-                                  context,
-                                );
-                              },
-                              icon: const Icon(
-                                Icons.done,
-                              ),
-                              label: const Text(
-                                'DONE',
-                                style: TextStyle(
-                                  fontWeight:
-                                  FontWeight.bold,
-                                ),
+                                style: TextStyle(fontWeight: FontWeight.bold),
                               ),
                             ),
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 48,
+                            child: OutlinedButton.icon(
+                              onPressed: _canSendWhatsApp
+                                  ? () => _sendBillOnWhatsApp(context)
+                                  : null,
+                              icon: const FaIcon(FontAwesomeIcons.whatsapp),
+                              label: const Text(
+                                'SEND ON WHATSAPP',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.green,
+                                side: const BorderSide(color: Colors.green),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: SizedBox(
+                            height: 48,
+                            child: OutlinedButton.icon(
+                              onPressed: () => Navigator.pop(context),
+                              icon: const Icon(Icons.done),
+                              label: const Text(
+                                'DONE',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (!_canSendWhatsApp) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'WhatsApp: customer mobile number is required.',
+                        style: TextStyle(fontSize: 12, color: Colors.grey),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -793,6 +792,111 @@ class _BillPreviewState extends State<BillPreview> {
         ),
       ),
     );
+  }
+
+  // =========================================================
+  // WHATSAPP
+  // =========================================================
+
+  bool get _canSendWhatsApp {
+    final rawPhone = customer?.phone?.trim() ?? '';
+    if (rawPhone.isEmpty) return false;
+    var digits = rawPhone.replaceAll(RegExp(r'\D'), '');
+    if (digits.startsWith('0') && digits.length == 11) {
+      digits = digits.substring(1);
+    }
+    return digits.length == 10 ||
+        (digits.length == 12 && digits.startsWith('91'));
+  }
+
+  String _whatsappNumber(String rawPhone) {
+    var digits = rawPhone.replaceAll(RegExp(r'\D'), '');
+    if (digits.startsWith('0') && digits.length == 11) {
+      digits = digits.substring(1);
+    }
+    if (digits.length == 10) return '91$digits';
+    return digits;
+  }
+
+  String _buildWhatsAppMessage() {
+    final buffer = StringBuffer();
+    buffer.writeln('🧾 *$_shopName*');
+    buffer.writeln();
+    buffer.writeln('Bill No: ${sale.billNumber}');
+    buffer.writeln('Date: ${_formatDate(sale.createdAt)}');
+    if (_hasText(customer?.name)) {
+      buffer.writeln('Customer: ${customer!.name}');
+    }
+    if (_hasText(customer?.phone)) {
+      buffer.writeln('Mobile: ${customer!.phone}');
+    }
+    buffer.writeln();
+    buffer.writeln('*ITEMS*');
+    for (final item in items) {
+      buffer.writeln('• ${_buildItemName(item)}');
+      buffer.writeln(
+        '  Qty: ${item.quantity} × ₹${item.sellingPrice.toStringAsFixed(2)} = ₹${item.total.toStringAsFixed(2)}',
+      );
+    }
+    buffer.writeln();
+    buffer.writeln('Subtotal: ₹${sale.subtotal.toStringAsFixed(2)}');
+    if (_showGst) {
+      buffer.writeln('GST: ₹${sale.gst.toStringAsFixed(2)}');
+    }
+    if (sale.discount > 0) {
+      buffer.writeln('Discount: ₹${sale.discount.toStringAsFixed(2)}');
+    }
+    buffer.writeln('*Grand Total: ₹${sale.grandTotal.toStringAsFixed(2)}*');
+    buffer.writeln('Payment: ${sale.paymentMethod}');
+    buffer.writeln();
+    buffer.writeln('Thank you for shopping with $_shopName ❤️');
+    return buffer.toString();
+  }
+
+  Future<void> _sendBillOnWhatsApp(BuildContext context) async {
+    final rawPhone = customer?.phone?.trim() ?? '';
+    if (rawPhone.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Customer mobile number is not available.')),
+      );
+      return;
+    }
+    final phone = _whatsappNumber(rawPhone);
+    if (phone.length != 12 || !phone.startsWith('91')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a valid 10-digit Indian mobile number.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    final message = _buildWhatsAppMessage();
+    final uri = Uri.parse(
+      'https://wa.me/$phone?text=${Uri.encodeComponent(message)}',
+    );
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('WhatsApp could not be opened.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('WhatsApp open failed: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   // =========================================================

@@ -763,14 +763,6 @@ class _VariantScreenState extends State<VariantScreen> {
         },
       ),
 
-      floatingActionButton:
-      FloatingActionButton.extended(
-        onPressed: _showAddDialog,
-        icon: const Icon(Icons.add),
-        label: const Text(
-          'Add Variant',
-        ),
-      ),
     );
   }
 }
