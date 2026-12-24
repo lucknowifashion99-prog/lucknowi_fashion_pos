@@ -10,6 +10,9 @@ import '../models/staff_permission.dart';
 import '../repositories/staff_repository.dart';
 import '../repositories/staff_permission_repository.dart';
 import '../services/cloud_to_local_sync_service.dart';
+import '../services/category_brand_cloud_sync_service.dart';
+import '../services/master_data_cloud_sync_service.dart';
+import '../services/transaction_cloud_sync_service.dart';
 import '../services/cloud_user_service.dart';
 import '../services/product_cloud_sync_service.dart';
 import '../services/shop_context_service.dart';
@@ -53,12 +56,19 @@ class StaffProvider extends ChangeNotifier {
 
   bool get isLoggedIn => _loggedInStaff != null;
 
-  bool get isAdmin =>
-      _loggedInStaff?.role == 'Admin' ||
-          _loggedInStaff?.role == 'Owner';
+  bool get isAdmin {
+    final role = _loggedInStaff?.role
+        .trim()
+        .toLowerCase();
 
-  bool get isStaff => _loggedInStaff?.role == 'Staff';
-
+    return role == 'admin' || role == 'owner';
+  }
+  bool get isStaff {
+    return _loggedInStaff?.role
+        .trim()
+        .toLowerCase() ==
+        'staff';
+  }
   User? get firebaseUser => _firebaseAuth.currentUser;
 
   String? get currentShopId =>
@@ -396,7 +406,7 @@ class StaffProvider extends ChangeNotifier {
       return;
     }
 
-    if (staff.role == 'Owner') {
+    if (staff.role.trim().toLowerCase() == 'owner') {
       _permissions = {
         for (final permission in StaffPermissionType.all)
           permission: true,
@@ -458,8 +468,20 @@ class StaffProvider extends ChangeNotifier {
 
   bool hasPermission(String permission) {
     final staff = _loggedInStaff;
-    if (staff == null) return false;
-    if (staff.role == 'Owner') return true;
+
+    if (staff == null) {
+      return false;
+    }
+
+    final role = staff.role
+        .trim()
+        .toLowerCase();
+
+    // Owner always has full access.
+    if (role == 'owner') {
+      return true;
+    }
+
     return _permissions[permission] ?? false;
   }
 
@@ -681,9 +703,46 @@ class StaffProvider extends ChangeNotifier {
         '======================================',
       );
 
+      // Sync lookup records before products that reference local category IDs.
+      try {
+        final categoryBrandResult =
+            await CategoryBrandCloudSyncService.instance.syncAll();
+        debugPrint(
+          'Category/brand sync: uploaded '
+          '${categoryBrandResult.totalUploaded}, downloaded '
+          '${categoryBrandResult.totalDownloaded}, failed '
+          '${categoryBrandResult.uploadFailed + categoryBrandResult.downloadFailed}',
+        );
+      } catch (error) {
+        debugPrint('Category/brand cloud sync failed: $error');
+      }
+
+      try {
+        final masterResult =
+            await MasterDataCloudSyncService.instance.syncAll();
+        debugPrint(
+          'Master-data sync: uploaded ${masterResult.uploaded}, '
+          'downloaded ${masterResult.downloaded}, failed ${masterResult.failed}',
+        );
+      } catch (error) {
+        debugPrint('Master-data cloud sync failed: $error');
+      }
+
       final result =
       await CloudToLocalSyncService.instance
           .syncProductsAndVariants();
+
+      try {
+        final transactionResult =
+            await TransactionCloudSyncService.instance.syncAll();
+        debugPrint(
+          'Transaction sync: uploaded ${transactionResult.uploaded}, '
+          'downloaded ${transactionResult.downloaded}, '
+          'failed ${transactionResult.failed}',
+        );
+      } catch (error) {
+        debugPrint('Transaction cloud sync failed: $error');
+      }
 
       debugPrint(
         '======================================',
@@ -738,15 +797,25 @@ class StaffProvider extends ChangeNotifier {
   }) async {
     try {
       final result =
-      await WindowsFirebaseAuthService.instance
-          .login(
+      await WindowsFirebaseAuthService.instance.login(
         username: username,
         password: password,
       );
 
       if (result == null) {
+        debugPrint(
+          'WINDOWS FIREBASE AUTH FAILED: '
+              'Username/password rejected by Firebase.',
+        );
         return false;
       }
+
+      debugPrint(
+        'WINDOWS FIREBASE AUTH SUCCESS',
+      );
+      debugPrint(
+        'Firebase UID: ${result.uid}',
+      );
 
       debugPrint(
         'Windows Firebase REST login success.',
@@ -759,12 +828,19 @@ class StaffProvider extends ChangeNotifier {
       await _loadWindowsCloudUser();
 
       if (cloudUserData == null) {
+        debugPrint(
+          'WINDOWS LOGIN FAILED: Firebase Auth succeeded '
+              'but Firestore user document could not be loaded.',
+        );
         return false;
       }
 
       // IMPORTANT:
       // Set shop context BEFORE StaffRepository queries.
       if (!_setShopContextFromData(cloudUserData)) {
+        debugPrint(
+          'WINDOWS LOGIN FAILED: shopId missing from user document.',
+        );
         return false;
       }
 
@@ -1099,98 +1175,145 @@ class StaffProvider extends ChangeNotifier {
     final cleanUsername = username.trim();
     final cleanPassword = password.trim();
 
-    if (cleanUsername.isEmpty ||
-        cleanPassword.isEmpty) {
+    debugPrint('======================================');
+    debugPrint('NORMAL LOGIN START');
+    debugPrint('Username: $cleanUsername');
+    debugPrint('Platform: ${Platform.operatingSystem}');
+    debugPrint('======================================');
+
+    if (cleanUsername.isEmpty || cleanPassword.isEmpty) {
+      debugPrint('LOGIN FAILED: Username or password empty.');
       return false;
     }
 
     // =======================================================
-    // WINDOWS FIREBASE FIRST
+    // WINDOWS
     // =======================================================
 
     if (!kIsWeb && Platform.isWindows) {
-      final firebaseLogin =
-      await _loginWithWindowsFirebase(
+      debugPrint('WINDOWS LOGIN: Trying Firebase REST...');
+
+      final firebaseLogin = await _loginWithWindowsFirebase(
         username: cleanUsername,
         password: cleanPassword,
       );
 
       if (firebaseLogin) {
+        debugPrint('======================================');
+        debugPrint('WINDOWS LOGIN SUCCESS');
+        debugPrint('======================================');
         return true;
       }
 
       debugPrint(
-        'Windows Firebase login did not complete. '
-            'Trying local SQLite login...',
+        'WINDOWS FIREBASE LOGIN FAILED.',
       );
-    }
 
-    // =======================================================
-    // LOCAL SQLITE LOGIN
-    // =======================================================
-    //
-    // IMPORTANT:
-    // Saved Shop ID is only used to select the tenant.
-    // Username/password still authenticate the staff.
-    // =======================================================
+      // -----------------------------------------------------
+      // LOCAL SQLITE FALLBACK
+      // -----------------------------------------------------
 
-    final savedShopId =
-    await CloudUserService.instance
-        .getSavedShopId();
-
-    if (savedShopId != null &&
-        savedShopId.trim().isNotEmpty) {
-      ShopContextService.instance.setShop(
-        savedShopId.trim(),
-      );
+      final savedShopId =
+      await CloudUserService.instance.getSavedShopId();
 
       debugPrint(
-        'Local login Shop ID restored: $savedShopId',
+        'Saved Shop ID: $savedShopId',
       );
 
-      await _runLegacyStaffMigrationOnce();
-    } else {
-      debugPrint(
-        'Local login: No saved Shop ID.',
-      );
-    }
+      if (savedShopId != null &&
+          savedShopId.trim().isNotEmpty) {
+        ShopContextService.instance.setShop(
+          savedShopId.trim(),
+        );
 
-    if (ShopContextService.instance.hasShop) {
-      final localStaff =
-      await _repository.login(
-        cleanUsername,
-        cleanPassword,
-      );
+        debugPrint(
+          'Local login Shop ID restored: $savedShopId',
+        );
 
-      if (localStaff != null) {
-        if (!localStaff.isActive) {
-          return false;
+        await _runLegacyStaffMigrationOnce();
+      } else {
+        debugPrint(
+          'Local login: No saved Shop ID.',
+        );
+      }
+
+      if (ShopContextService.instance.hasShop) {
+        debugPrint(
+          'LOCAL SQLITE LOGIN: Trying...',
+        );
+
+        final localStaff = await _repository.login(
+          cleanUsername,
+          cleanPassword,
+        );
+
+        if (localStaff != null) {
+          debugPrint(
+            'LOCAL SQLITE LOGIN SUCCESS.',
+          );
+
+          if (!localStaff.isActive) {
+            debugPrint(
+              'LOCAL LOGIN FAILED: Staff inactive.',
+            );
+            return false;
+          }
+
+          _loggedInStaff = localStaff;
+
+          await loadPermissions();
+          await loadStaff();
+
+          notifyListeners();
+
+          return true;
         }
 
-        _loggedInStaff = localStaff;
-
-        await loadPermissions();
-        await loadStaff();
-
-        notifyListeners();
-
-        return true;
+        debugPrint(
+          'LOCAL SQLITE LOGIN FAILED.',
+        );
       }
+
+      debugPrint('======================================');
+      debugPrint('ALL WINDOWS LOGIN METHODS FAILED');
+      debugPrint('======================================');
+
+      return false;
     }
 
     // =======================================================
-    // ANDROID / OTHER FIREBASE
+    // ANDROID / OTHER NATIVE FIREBASE
     // =======================================================
 
-    return await _loginWithFirebaseCredentials(
+    debugPrint(
+      'NATIVE FIREBASE LOGIN: Trying...',
+    );
+
+    final result = await _loginWithFirebaseCredentials(
       username: cleanUsername,
       password: cleanPassword,
     );
+
+    if (result) {
+      debugPrint(
+        'NATIVE FIREBASE LOGIN SUCCESS.',
+      );
+    } else {
+      debugPrint(
+        'NATIVE FIREBASE LOGIN FAILED.',
+      );
+    }
+
+    return result;
   }
 
   // =========================================================
   // FIREBASE PHONE / OTP LOGIN
   // =========================================================
+
+  // =========================================================
+// FIREBASE / MSG91 OTP LOGIN
+// =========================================================
 
   Future<bool> loginWithFirebaseUser(
       User firebaseUser,
@@ -1201,12 +1324,20 @@ class StaffProvider extends ChangeNotifier {
       final phone =
       firebaseUser.phoneNumber?.trim();
 
+      debugPrint(
+        '======================================',
+      );
+      debugPrint(
+        'OTP LOGIN START',
+      );
+      debugPrint('Firebase UID: $uid');
+      debugPrint('Firebase Phone: $phone');
+      debugPrint(
+        '======================================',
+      );
+
       // ------------------------------------------------------
-      // FIRST LOAD CLOUD USER
-      // ------------------------------------------------------
-      //
-      // This MUST happen before StaffRepository because
-      // StaffRepository now requires ShopContext.
+      // LOAD CLOUD USER FIRST
       // ------------------------------------------------------
 
       final cloudUserData =
@@ -1220,6 +1351,10 @@ class StaffProvider extends ChangeNotifier {
 
         return false;
       }
+
+      // ------------------------------------------------------
+      // SET SHOP CONTEXT
+      // ------------------------------------------------------
 
       if (!_setShopContextFromData(
         cloudUserData,
@@ -1239,28 +1374,86 @@ class StaffProvider extends ChangeNotifier {
       await _runLegacyStaffMigrationOnce();
 
       // ------------------------------------------------------
-      // NOW FIND STAFF
+      // CHECK CLOUD ACCOUNT ACTIVE
       // ------------------------------------------------------
 
-      Staff? staff =
-      await _repository.getByFirebaseUid(uid);
+      final isActive =
+          cloudUserData['isActive'] == true ||
+              cloudUserData['isActive'] == 1;
 
-      if (staff == null &&
-          phone != null &&
-          phone.isNotEmpty) {
-        staff =
-        await _repository.getByPhoneNumber(
-          phone,
+      if (!isActive) {
+        debugPrint(
+          'OTP login: Cloud account is inactive.',
         );
+
+        return false;
       }
 
+      // ------------------------------------------------------
+      // CLOUD USER DATA
+      // ------------------------------------------------------
+
       final cloudUsername =
-      cloudUserData['username']
+          cloudUserData['username']
+              ?.toString()
+              .trim() ??
+              '';
+
+      final cloudName =
+      cloudUserData['name']
+          ?.toString()
+          .trim()
+          .isNotEmpty ==
+          true
+          ? cloudUserData['name']
+          .toString()
+          .trim()
+          : cloudUsername;
+
+      final cloudRole =
+      cloudUserData['role']
+          ?.toString()
+          .trim()
+          .isNotEmpty ==
+          true
+          ? cloudUserData['role']
+          .toString()
+          .trim()
+          : 'Owner';
+
+      final cloudPhone =
+      cloudUserData['phoneNumber']
           ?.toString()
           .trim();
 
+      // ------------------------------------------------------
+      // FIND LOCAL STAFF
+      // ------------------------------------------------------
+
+      Staff? staff;
+
+      // 1. Firebase UID
+      staff =
+      await _repository.getByFirebaseUid(uid);
+
+      // 2. Phone number
+      if (staff == null) {
+        final searchPhone =
+        phone != null && phone.isNotEmpty
+            ? phone
+            : cloudPhone;
+
+        if (searchPhone != null &&
+            searchPhone.trim().isNotEmpty) {
+          staff =
+          await _repository.getByPhoneNumber(
+            searchPhone.trim(),
+          );
+        }
+      }
+
+      // 3. Username
       if (staff == null &&
-          cloudUsername != null &&
           cloudUsername.isNotEmpty) {
         staff =
         await _repository.getByUsername(
@@ -1268,17 +1461,72 @@ class StaffProvider extends ChangeNotifier {
         );
       }
 
+      // ------------------------------------------------------
+      // CREATE LOCAL STAFF IF NOT FOUND
+      // ------------------------------------------------------
+      //
+      // This is important for OTP login on a new device.
+      // Cloud account already exists, so create its local
+      // SQLite staff record automatically.
+      // ------------------------------------------------------
+
       if (staff == null) {
         debugPrint(
-          'OTP login: Staff account not found.',
+          'OTP login: Local staff not found.',
         );
 
-        return false;
+        debugPrint(
+          'OTP login: Creating local staff from cloud account.',
+        );
+
+        final localPhone =
+        phone != null && phone.isNotEmpty
+            ? phone
+            : cloudPhone;
+
+        final newStaff = Staff(
+          name: cloudName.isNotEmpty
+              ? cloudName
+              : 'Owner',
+          username: cloudUsername.isNotEmpty
+              ? cloudUsername
+              : uid,
+          password: '',
+          role: cloudRole,
+          isActive: true,
+          createdAt:
+          DateTime.now().toIso8601String(),
+          phoneNumber: localPhone,
+          firebaseUid: uid,
+          shopId:
+          ShopContextService.instance.shopId,
+        );
+
+        final newId =
+        await _repository.insert(
+          newStaff,
+        );
+
+        staff =
+            newStaff.copyWith(
+              id: newId,
+            );
+
+        debugPrint(
+          'OTP login: Local staff created.',
+        );
+        debugPrint(
+          'Local Staff ID: $newId',
+        );
       }
+
+      // ------------------------------------------------------
+      // CHECK LOCAL STAFF ACTIVE
+      // ------------------------------------------------------
 
       if (!staff.isActive) {
         debugPrint(
-          'OTP login: Staff account inactive.',
+          'OTP login: Local staff account inactive.',
         );
 
         return false;
@@ -1288,31 +1536,82 @@ class StaffProvider extends ChangeNotifier {
       // LINK FIREBASE ACCOUNT
       // ------------------------------------------------------
 
+      final finalPhone =
+      phone != null && phone.isNotEmpty
+          ? phone
+          : cloudPhone;
+
       if (staff.id != null &&
           (staff.firebaseUid != uid ||
-              staff.phoneNumber != phone)) {
+              (finalPhone != null &&
+                  finalPhone.isNotEmpty &&
+                  staff.phoneNumber !=
+                      finalPhone))) {
         await _repository.linkFirebaseAccount(
           staffId: staff.id!,
-          phoneNumber: phone ?? '',
+          phoneNumber:
+          finalPhone ?? '',
           firebaseUid: uid,
         );
 
         staff =
             staff.copyWith(
-              phoneNumber: phone,
+              phoneNumber:
+              finalPhone ?? staff.phoneNumber,
               firebaseUid: uid,
             );
       }
 
+      // ------------------------------------------------------
+      // SET LOGGED-IN STAFF
+      // ------------------------------------------------------
+
       _loggedInStaff = staff;
 
+      // ------------------------------------------------------
+      // LOAD PERMISSIONS
+      // ------------------------------------------------------
+
       await loadPermissions();
+
+      // ------------------------------------------------------
+      // LOAD STAFF
+      // ------------------------------------------------------
+
       await loadStaff();
 
+      // ------------------------------------------------------
+      // PRODUCT / CLOUD SYNC
+      // ------------------------------------------------------
+
       await _runLegacyProductMigrationOnce();
+
       await _runCloudToLocalSync();
 
       notifyListeners();
+
+      debugPrint(
+        '======================================',
+      );
+      debugPrint(
+        'OTP LOGIN SUCCESS',
+      );
+      debugPrint(
+        'Staff: ${staff.name}',
+      );
+      debugPrint(
+        'Username: ${staff.username}',
+      );
+      debugPrint(
+        'Role: ${staff.role}',
+      );
+      debugPrint(
+        'Shop ID: '
+            '${ShopContextService.instance.shopId}',
+      );
+      debugPrint(
+        '======================================',
+      );
 
       return true;
     } catch (e) {
@@ -1595,6 +1894,290 @@ class StaffProvider extends ChangeNotifier {
   }
 
   // =========================================================
+  // ACTIVATE OWNER AFTER CREATE ACCOUNT
+  // =========================================================
+
+  Future<bool> activateCreatedOwnerAccount(
+      StaffAccountResult account,
+      ) async {
+    try {
+      debugPrint(
+        '======================================',
+      );
+      debugPrint(
+        'ACTIVATING NEW OWNER ACCOUNT',
+      );
+      debugPrint('UID: ${account.uid}');
+      debugPrint('Username: ${account.username}');
+      debugPrint('Shop ID: ${account.shopId}');
+      debugPrint(
+        '======================================',
+      );
+
+      // ------------------------------------------------------
+      // SET SHOP CONTEXT
+      // ------------------------------------------------------
+
+      final shopId = account.shopId.trim();
+
+      if (shopId.isEmpty) {
+        debugPrint(
+          'Owner activation failed: Shop ID missing.',
+        );
+        return false;
+      }
+
+      ShopContextService.instance.setShop(shopId);
+
+      // ------------------------------------------------------
+      // LOAD CLOUD USER
+      // ------------------------------------------------------
+
+      Map<String, dynamic>? cloudUserData;
+
+      if (!kIsWeb && Platform.isWindows) {
+        cloudUserData =
+        await _loadWindowsCloudUser();
+      } else {
+        cloudUserData =
+        await CloudUserService.instance
+            .loadCurrentUserData();
+      }
+
+      // ------------------------------------------------------
+      // SAVE CLOUD SESSION
+      // ------------------------------------------------------
+
+      if (cloudUserData != null) {
+        _setShopContextFromData(cloudUserData);
+
+        await CloudUserService.instance
+            .saveCurrentUserSession(
+          cloudUserData,
+        );
+      }
+
+      // ------------------------------------------------------
+      // CLOUD DATA
+      // ------------------------------------------------------
+
+      final cloudName =
+      cloudUserData?['name']
+          ?.toString()
+          .trim()
+          .isNotEmpty ==
+          true
+          ? cloudUserData!['name']
+          .toString()
+          .trim()
+          : 'Owner';
+
+      final cloudUsername =
+      cloudUserData?['username']
+          ?.toString()
+          .trim()
+          .isNotEmpty ==
+          true
+          ? cloudUserData!['username']
+          .toString()
+          .trim()
+          : account.username.trim();
+
+      final cloudPhone =
+      cloudUserData?['phoneNumber']
+          ?.toString()
+          .trim()
+          .isNotEmpty ==
+          true
+          ? cloudUserData!['phoneNumber']
+          .toString()
+          .trim()
+          : account.phoneNumber?.trim();
+
+      final cloudRole =
+      cloudUserData?['role']
+          ?.toString()
+          .trim()
+          .isNotEmpty ==
+          true
+          ? cloudUserData!['role']
+          .toString()
+          .trim()
+          : 'Owner';
+
+      // ------------------------------------------------------
+      // FIND EXISTING LOCAL OWNER
+      // ------------------------------------------------------
+
+      Staff? localStaff;
+
+      localStaff =
+      await _repository.getByFirebaseUid(
+        account.uid,
+      );
+
+      if (localStaff == null &&
+          cloudUsername.isNotEmpty) {
+        localStaff =
+        await _repository.getByUsername(
+          cloudUsername,
+        );
+      }
+
+      if (localStaff == null &&
+          cloudPhone != null &&
+          cloudPhone.isNotEmpty) {
+        localStaff =
+        await _repository.getByPhoneNumber(
+          cloudPhone,
+        );
+      }
+
+      // ------------------------------------------------------
+      // CREATE LOCAL OWNER IF NOT FOUND
+      // ------------------------------------------------------
+
+      if (localStaff == null) {
+        debugPrint(
+          'New Owner local record not found.',
+        );
+
+        final newOwner = Staff(
+          name: cloudName,
+          username: cloudUsername,
+          password: '',
+          role: cloudRole,
+          isActive: true,
+          createdAt:
+          DateTime.now().toIso8601String(),
+          phoneNumber: cloudPhone,
+          firebaseUid: account.uid,
+          shopId: shopId,
+        );
+
+        final newId =
+        await _repository.insert(
+          newOwner,
+        );
+
+        localStaff =
+            newOwner.copyWith(
+              id: newId,
+            );
+
+        debugPrint(
+          'New Owner local record created.',
+        );
+        debugPrint(
+          'Local Staff ID: $newId',
+        );
+      } else {
+        // ----------------------------------------------------
+        // MAKE SURE EXISTING RECORD IS LINKED
+        // ----------------------------------------------------
+
+        if (localStaff.id != null &&
+            (localStaff.firebaseUid != account.uid ||
+                localStaff.shopId != shopId)) {
+          await _repository.linkFirebaseAccount(
+            staffId: localStaff.id!,
+            phoneNumber:
+            cloudPhone ?? localStaff.phoneNumber ?? '',
+            firebaseUid: account.uid,
+          );
+
+          localStaff =
+              localStaff.copyWith(
+                firebaseUid: account.uid,
+                phoneNumber:
+                cloudPhone ?? localStaff.phoneNumber,
+                shopId: shopId,
+              );
+        }
+      }
+
+      // ------------------------------------------------------
+      // CHECK ACTIVE
+      // ------------------------------------------------------
+
+      if (!localStaff.isActive) {
+        debugPrint(
+          'Owner account is inactive.',
+        );
+        return false;
+      }
+
+      // ------------------------------------------------------
+      // SET LOGGED-IN STAFF
+      // ------------------------------------------------------
+
+      _loggedInStaff = localStaff;
+
+      debugPrint(
+        'NEW OWNER SET AS LOGGED-IN STAFF.',
+      );
+
+      // ------------------------------------------------------
+      // OWNER PERMISSIONS
+      // ------------------------------------------------------
+
+      await loadPermissions();
+
+      // ------------------------------------------------------
+      // LOAD STAFF
+      // ------------------------------------------------------
+
+      await loadStaff();
+
+      // ------------------------------------------------------
+      // CLOUD / LOCAL SYNC
+      // ------------------------------------------------------
+
+      await _runLegacyStaffMigrationOnce();
+
+      await _runLegacyProductMigrationOnce();
+
+      await _runCloudToLocalSync();
+
+      // ------------------------------------------------------
+      // IMPORTANT
+      // ------------------------------------------------------
+
+      notifyListeners();
+
+      debugPrint(
+        '======================================',
+      );
+      debugPrint(
+        'NEW OWNER LOGIN ACTIVATION SUCCESS',
+      );
+      debugPrint(
+        'Owner: ${localStaff.name}',
+      );
+      debugPrint(
+        'Username: ${localStaff.username}',
+      );
+      debugPrint(
+        'Role: ${localStaff.role}',
+      );
+      debugPrint(
+        'Shop ID: ${ShopContextService.instance.shopId}',
+      );
+      debugPrint(
+        '======================================',
+      );
+
+      return true;
+    } catch (e) {
+      debugPrint(
+        'Activate created Owner error: $e',
+      );
+
+      return false;
+    }
+  }
+
+  // =========================================================
   // LOGOUT
   // =========================================================
 
@@ -1729,16 +2312,52 @@ class StaffProvider extends ChangeNotifier {
       shopId: shopId,
     );
 
+    // =======================================================
+    // FIREBASE + FIRESTORE FIRST
+    // =======================================================
+
+    final firebaseUid =
+        staffWithShop.firebaseUid?.trim() ?? '';
+
+    if (firebaseUid.isEmpty) {
+      throw StateError(
+        'Staff Firebase UID is missing. Cannot update Firebase account.',
+      );
+    }
+
+    await StaffAccountService.instance
+        .updateStaffAccount(
+      staffUid: firebaseUid,
+      name: staffWithShop.name,
+      username: staffWithShop.username,
+      phoneNumber: staffWithShop.phoneNumber,
+      role: staffWithShop.role,
+      isActive: staffWithShop.isActive,
+    );
+
+    // =======================================================
+    // LOCAL SQLITE AFTER CLOUD SUCCESS
+    // =======================================================
+
     await _repository.update(
       staffWithShop,
     );
+
+    // =======================================================
+    // UPDATE LOGGED-IN STAFF CACHE
+    // =======================================================
 
     if (_loggedInStaff?.id ==
         staffWithShop.id) {
       _loggedInStaff =
           staffWithShop;
+
       await loadPermissions();
     }
+
+    // =======================================================
+    // RELOAD STAFF LIST
+    // =======================================================
 
     await loadStaff();
   }

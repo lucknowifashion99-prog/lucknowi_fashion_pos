@@ -154,6 +154,7 @@ class _ProductDialogState extends State<ProductDialog> {
                 // CATEGORY
                 DropdownButtonFormField<int>(
                   initialValue: _categoryId,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Category',
                     prefixIcon: Icon(Icons.category),
@@ -162,7 +163,11 @@ class _ProductDialogState extends State<ProductDialog> {
                   items: categories.map((category) {
                     return DropdownMenuItem<int>(
                       value: category.id,
-                      child: Text(category.name),
+                      child: Text(
+                        category.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     );
                   }).toList(),
                   onChanged: (value) {
@@ -183,6 +188,7 @@ class _ProductDialogState extends State<ProductDialog> {
                 // BRAND
                 DropdownButtonFormField<int>(
                   initialValue: _brandId,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Brand',
                     prefixIcon: Icon(Icons.sell),
@@ -191,7 +197,11 @@ class _ProductDialogState extends State<ProductDialog> {
                   items: brands.map((brand) {
                     return DropdownMenuItem<int>(
                       value: brand.id,
-                      child: Text(brand.name),
+                      child: Text(
+                        brand.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     );
                   }).toList(),
                   onChanged: (value) {
@@ -206,6 +216,7 @@ class _ProductDialogState extends State<ProductDialog> {
                 // DEPARTMENT
                 DropdownButtonFormField<String>(
                   initialValue: _department,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Department',
                     prefixIcon: Icon(Icons.people),

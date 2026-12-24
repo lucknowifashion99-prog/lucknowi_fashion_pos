@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../models/size.dart';
 import '../repositories/size_repository.dart';
+import '../services/master_data_cloud_sync_service.dart';
 
 class SizeProvider extends ChangeNotifier {
   final SizeRepository _repository = SizeRepository();
+  final _cloudSync = MasterDataCloudSyncService.instance;
 
   final List<SizeModel> _sizes = [];
 
@@ -52,6 +54,7 @@ class SizeProvider extends ChangeNotifier {
   Future<void> addSize(SizeModel size) async {
     await _repository.insert(size);
     await loadSizes();
+    await _syncCloudSafely();
   }
 
   // =========================================================
@@ -67,6 +70,7 @@ class SizeProvider extends ChangeNotifier {
 
     await _repository.update(size);
     await loadSizes();
+    await _syncCloudSafely();
   }
 
   // =========================================================
@@ -74,7 +78,11 @@ class SizeProvider extends ChangeNotifier {
   // =========================================================
 
   Future<void> deleteSize(int id) async {
-    await _repository.delete(id);
+    try {
+      await _cloudSync.deleteLocalRecord(table: 'sizes', localId: id);
+    } catch (error) {
+      debugPrint('Size cloud delete failed: $error');
+    }
     await loadSizes();
   }
 
@@ -95,5 +103,13 @@ class SizeProvider extends ChangeNotifier {
     }
 
     return migrated;
+  }
+
+  Future<void> _syncCloudSafely() async {
+    try {
+      await _cloudSync.syncAll();
+    } catch (error) {
+      debugPrint('Size cloud sync failed: $error');
+    }
   }
 }

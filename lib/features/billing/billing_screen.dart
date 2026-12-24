@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/customer.dart';
@@ -13,6 +14,7 @@ import '../../providers/product_provider.dart';
 import '../../providers/staff_provider.dart';
 
 import '../../repositories/sale_repository.dart';
+import '../../services/transaction_cloud_sync_service.dart';
 
 import '../sales/bill_preview.dart';
 
@@ -141,6 +143,25 @@ class _BillingScreenState extends State<BillingScreen> {
       _searchedProduct = product;
       _searchedVariant = variant;
     });
+  }
+
+  // =====================================================
+  // CAMERA BARCODE SCANNER
+  // =====================================================
+
+  Future<void> _openBarcodeScanner() async {
+    final result = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => const _BarcodeScannerPage(),
+      ),
+    );
+
+    if (!mounted || result == null || result.trim().isEmpty) {
+      _refocusBarcodeField();
+      return;
+    }
+
+    await _scanAndAddToCart(result.trim());
   }
 
   // =====================================================
@@ -1036,8 +1057,19 @@ class _BillingScreenState extends State<BillingScreen> {
                 prefixIcon: const Icon(
                   Icons.qr_code_scanner,
                 ),
-                suffixIcon: _searchText.isNotEmpty
-                    ? IconButton(
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Scan Barcode',
+                      onPressed: _openBarcodeScanner,
+                      icon: const Icon(
+                        Icons.camera_alt,
+                      ),
+                    ),
+                    if (_searchText.isNotEmpty)
+                      IconButton(
+                        tooltip: 'Clear',
                         onPressed: () {
                           _searchController.clear();
 
@@ -1053,9 +1085,15 @@ class _BillingScreenState extends State<BillingScreen> {
                           Icons.clear,
                         ),
                       )
-                    : const Icon(
-                        Icons.keyboard,
+                    else
+                      const Padding(
+                        padding: EdgeInsets.only(right: 8),
+                        child: Icon(
+                          Icons.keyboard,
+                        ),
                       ),
+                  ],
+                ),
                 helperText: keyboardOpen
                     ? null
                     : 'Barcode scanner: scan barcode and press Enter',
@@ -1204,6 +1242,93 @@ class _BillingScreenState extends State<BillingScreen> {
 }
 
 // =====================================================
+// =====================================================
+// CAMERA BARCODE SCANNER PAGE
+// =====================================================
+
+class _BarcodeScannerPage extends StatefulWidget {
+  const _BarcodeScannerPage();
+
+  @override
+  State<_BarcodeScannerPage> createState() =>
+      _BarcodeScannerPageState();
+}
+
+class _BarcodeScannerPageState extends State<_BarcodeScannerPage> {
+  bool _found = false;
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_found) {
+      return;
+    }
+
+    for (final barcode in capture.barcodes) {
+      final value = barcode.rawValue?.trim();
+
+      if (value != null && value.isNotEmpty) {
+        _found = true;
+        Navigator.of(context).pop(value);
+        return;
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        title: const Text('Scan Barcode'),
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          MobileScanner(
+            onDetect: _onDetect,
+          ),
+
+          Center(
+            child: Container(
+              width: 280,
+              height: 150,
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: Colors.white,
+                  width: 3,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: 40,
+            child: Text(
+              'Barcode ko box ke andar rakhein',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                shadows: [
+                  Shadow(
+                    blurRadius: 4,
+                    color: Colors.black,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // CHECKOUT DIALOG
 // =====================================================
 
@@ -1534,6 +1659,12 @@ class _CheckoutDialogState
         sale,
         saleItems,
       );
+
+      try {
+        await TransactionCloudSyncService.instance.syncAll();
+      } catch (error) {
+        debugPrint('Sale cloud sync failed: $error');
+      }
 
       if (!mounted) return;
 
@@ -1914,44 +2045,57 @@ class _CheckoutDialogState
               // CUSTOMER HEADER
               // =================================================
 
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 4,
+                runSpacing: 4,
                 children: [
                   const Text(
                     'Customer',
                     style: TextStyle(
-                      fontWeight:
-                      FontWeight.bold,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                  const Spacer(),
+
                   TextButton.icon(
                     onPressed: () {
                       setState(() {
-                        _newCustomer =
-                        !_newCustomer;
+                        _newCustomer = !_newCustomer;
 
-                        _selectedCustomer =
-                        null;
+                        _selectedCustomer = null;
+                        _selectedCustomerId = null;
 
-                        _selectedCustomerId =
-                        null;
+                        _customerSearch = '';
 
-                        _customerSearch =
-                        '';
-
-                        _customerSearchController
-                            .clear();
+                        _customerSearchController.clear();
                       });
                     },
+
                     icon: Icon(
                       _newCustomer
                           ? Icons.list
                           : Icons.person_add,
+                      size: 18,
                     ),
+
                     label: Text(
                       _newCustomer
                           ? 'Existing Customer'
                           : 'New Customer',
+                      style: const TextStyle(
+                        fontSize: 13,
+                      ),
+                    ),
+
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize:
+                      MaterialTapTargetSize.shrinkWrap,
                     ),
                   ),
                 ],

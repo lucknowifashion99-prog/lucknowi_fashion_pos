@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 
+import '../repositories/brand_repository.dart';
+import '../repositories/category_repository.dart';
 import '../repositories/product_repository.dart';
 import 'cloud_product_service.dart';
+import 'cloud_master_service.dart';
 import 'shop_context_service.dart';
 
 class CloudToLocalSyncResult {
@@ -26,8 +29,7 @@ class CloudToLocalSyncResult {
   });
 
   bool get isSuccess =>
-      productsFailed == 0 &&
-          variantsFailed == 0;
+      productsFailed == 0 && variantsFailed == 0;
 
   int get totalSuccess =>
       productsSuccess + variantsSuccess;
@@ -44,6 +46,12 @@ class CloudToLocalSyncService {
 
   final ProductRepository _repository =
   ProductRepository();
+
+  final CategoryRepository _categoryRepository =
+  CategoryRepository();
+
+  final BrandRepository _brandRepository =
+  BrandRepository();
 
   final CloudProductService _cloudService =
       CloudProductService.instance;
@@ -71,26 +79,23 @@ class CloudToLocalSyncService {
     // SHOP VALIDATION
     // =======================================================
 
-    final shopId =
-        _shopContext.shopId;
+    final shopId = _shopContext.shopId;
 
-    if (shopId == null ||
-        shopId.trim().isEmpty) {
+    if (shopId == null || shopId.trim().isEmpty) {
       throw StateError(
         'Cannot sync products. '
             'No shop is currently logged in.',
       );
     }
 
-    final currentShopId =
-    shopId.trim();
+    final currentShopId = shopId.trim();
 
     debugPrint(
       '================================================',
     );
 
     debugPrint(
-      '☁️ CLOUD → LOCAL SYNC START',
+      '☁️ CLOUD → LOCAL PRODUCT SYNC START',
     );
 
     debugPrint(
@@ -105,32 +110,164 @@ class CloudToLocalSyncService {
     // CLOUD PRODUCT ID → LOCAL PRODUCT ID
     // =======================================================
 
-    final Map<int, int>
-    cloudProductToLocalProduct = {};
+    final Map<int, int> cloudProductToLocalProduct = {};
+
+    // =======================================================
+    // CLOUD CATEGORY ID → LOCAL CATEGORY ID
+    // =======================================================
+
+    final Map<String, int> cloudCategoryToLocalCategory = {};
+
+    // =======================================================
+    // CLOUD BRAND ID → LOCAL BRAND ID
+    // =======================================================
+
+    final Map<String, int> cloudBrandToLocalBrand = {};
+    final Map<String, String> cloudBrandNames = {};
 
     // =======================================================
     // PRODUCTS
     // =======================================================
 
     try {
-      final cloudProducts =
-      await _cloudService
-          .getCloudProducts();
+      final cloudBrands = await CloudMasterService.instance.getCloudBrands();
+      for (final cloudBrand in cloudBrands) {
+        final cloudId = _extractId(cloudBrand);
+        final name = cloudBrand['name']?.toString().trim() ?? '';
+        if (cloudId != null && name.isNotEmpty) {
+          cloudBrandNames[cloudId.toString()] = name;
+        }
+      }
 
-      productsTotal =
-          cloudProducts.length;
+      final cloudProducts =
+      await _cloudService.getCloudProducts();
+
+      productsTotal = cloudProducts.length;
 
       debugPrint(
-        '☁️ Cloud Products Found: '
-            '$productsTotal',
+        '☁️ Cloud Products Found: $productsTotal',
       );
 
-      for (final cloudProduct
-      in cloudProducts) {
+      // =====================================================
+      // FIRST:
+      // Build category mapping
+      // =====================================================
+
+      for (final cloudProduct in cloudProducts) {
+        final rawCategoryId =
+        cloudProduct['categoryId'];
+
+        if (rawCategoryId == null) {
+          continue;
+        }
+
+        final categoryCloudId =
+        rawCategoryId.toString().trim();
+
+        if (categoryCloudId.isEmpty) {
+          continue;
+        }
+
+        if (cloudCategoryToLocalCategory
+            .containsKey(categoryCloudId)) {
+          continue;
+        }
+
+        try {
+          final localCategoryId =
+          await _categoryRepository.getIdByCloudId(
+            categoryCloudId,
+          );
+
+          if (localCategoryId != null) {
+            cloudCategoryToLocalCategory[
+            categoryCloudId] = localCategoryId;
+
+            debugPrint(
+              '🔗 Category mapped '
+                  'Cloud:$categoryCloudId '
+                  '→ Local:$localCategoryId',
+            );
+          } else {
+            debugPrint(
+              '⚠️ Category mapping not found '
+                  'for Cloud:$categoryCloudId',
+            );
+          }
+        } catch (e) {
+          debugPrint(
+            '⚠️ Category mapping failed '
+                'for Cloud:$categoryCloudId → $e',
+          );
+        }
+      }
+
+      // =====================================================
+      // Build brand mapping
+      // =====================================================
+
+      for (final cloudProduct in cloudProducts) {
+        final rawBrandId =
+        cloudProduct['brandId'];
+
+        if (rawBrandId == null) {
+          continue;
+        }
+
+        final brandCloudId =
+        rawBrandId.toString().trim();
+
+        if (brandCloudId.isEmpty) {
+          continue;
+        }
+
+        if (cloudBrandToLocalBrand
+            .containsKey(brandCloudId)) {
+          continue;
+        }
+
+        try {
+          final localBrandId =
+          await _brandRepository.getIdByCloudId(
+            brandCloudId,
+          );
+
+          final resolvedBrandId = localBrandId ??
+              await _brandRepository.getIdByName(
+                cloudBrandNames[brandCloudId] ?? '',
+              );
+
+          if (resolvedBrandId != null) {
+            cloudBrandToLocalBrand[
+            brandCloudId] = resolvedBrandId;
+
+            debugPrint(
+              '🔗 Brand mapped '
+                  'Cloud:$brandCloudId '
+                  '→ Local:$resolvedBrandId',
+            );
+          } else {
+            debugPrint(
+              '⚠️ Brand mapping not found '
+                  'for Cloud:$brandCloudId',
+            );
+          }
+        } catch (e) {
+          debugPrint(
+            '⚠️ Brand mapping failed '
+                'for Cloud:$brandCloudId → $e',
+          );
+        }
+      }
+
+      // =====================================================
+      // NOW SYNC PRODUCTS
+      // =====================================================
+
+      for (final cloudProduct in cloudProducts) {
         try {
           // -------------------------------------------------
-          // SECURITY:
-          // Ignore data belonging to another shop.
+          // SECURITY
           // -------------------------------------------------
 
           final cloudShopId =
@@ -150,18 +287,106 @@ class CloudToLocalSyncService {
           }
 
           // -------------------------------------------------
-          // CLOUD ID
+          // CLOUD PRODUCT ID
           // -------------------------------------------------
 
           final cloudId =
-          _extractId(
-            cloudProduct,
-          );
+          _extractId(cloudProduct);
 
           if (cloudId == null) {
             throw Exception(
               'Product cloudId/localId missing.',
             );
+          }
+
+          // -------------------------------------------------
+          // CATEGORY MAPPING
+          // -------------------------------------------------
+
+          int? localCategoryId;
+
+          final rawCategoryId =
+          cloudProduct['categoryId'];
+
+          if (rawCategoryId != null) {
+            final categoryCloudId =
+            rawCategoryId.toString().trim();
+
+            if (categoryCloudId.isNotEmpty) {
+              localCategoryId =
+              cloudCategoryToLocalCategory[
+              categoryCloudId];
+
+              // If mapping wasn't already found,
+              // try database one more time.
+              if (localCategoryId == null) {
+                localCategoryId =
+                await _categoryRepository
+                    .getIdByCloudId(
+                  categoryCloudId,
+                );
+
+                if (localCategoryId != null) {
+                  cloudCategoryToLocalCategory[
+                  categoryCloudId] =
+                      localCategoryId;
+                }
+              }
+
+              if (localCategoryId == null) {
+                throw Exception(
+                  'Local category not found for '
+                      'cloud category $categoryCloudId.',
+                );
+              }
+            }
+          }
+
+          // -------------------------------------------------
+          // BRAND MAPPING
+          // -------------------------------------------------
+
+          int? localBrandId;
+
+          final rawBrandId =
+          cloudProduct['brandId'];
+
+          if (rawBrandId != null) {
+            final brandCloudId =
+            rawBrandId.toString().trim();
+
+            if (brandCloudId.isNotEmpty) {
+              localBrandId =
+              cloudBrandToLocalBrand[
+              brandCloudId];
+
+              // If mapping wasn't already found,
+              // try database one more time.
+              if (localBrandId == null) {
+                localBrandId =
+                await _brandRepository
+                    .getIdByCloudId(
+                  brandCloudId,
+                );
+
+                localBrandId ??= await _brandRepository.getIdByName(
+                  cloudBrandNames[brandCloudId] ?? '',
+                );
+
+                if (localBrandId != null) {
+                  cloudBrandToLocalBrand[
+                  brandCloudId] =
+                      localBrandId;
+                }
+              }
+
+              if (localBrandId == null) {
+                throw Exception(
+                  'Local brand not found for '
+                      'cloud brand $brandCloudId.',
+                );
+              }
+            }
           }
 
           // -------------------------------------------------
@@ -171,21 +396,41 @@ class CloudToLocalSyncService {
           final productData =
           <String, dynamic>{
             ...cloudProduct,
+
             'cloudId':
             cloudId.toString(),
+
             'shopId':
             currentShopId,
+
+            // IMPORTANT:
+            // These MUST be LOCAL SQLite IDs.
+            'categoryId':
+            localCategoryId,
+
+            'brandId':
+            localBrandId,
           };
 
+          debugPrint(
+            '📦 Product mapping '
+                'Cloud:$cloudId '
+                'Category:$rawCategoryId→$localCategoryId '
+                'Brand:$rawBrandId→$localBrandId',
+          );
+
           // -------------------------------------------------
-          // UPSERT LOCAL
+          // UPSERT LOCAL PRODUCT
           // -------------------------------------------------
 
           final localId =
-          await _repository
-              .upsertCloudProduct(
+          await _repository.upsertCloudProduct(
             productData,
           );
+
+          // -------------------------------------------------
+          // SAVE PRODUCT MAPPING
+          // -------------------------------------------------
 
           cloudProductToLocalProduct[
           cloudId] =
@@ -228,8 +473,7 @@ class CloudToLocalSyncService {
 
     try {
       final cloudVariants =
-      await _cloudService
-          .getCloudVariants();
+      await _cloudService.getCloudVariants();
 
       variantsTotal =
           cloudVariants.length;
@@ -239,12 +483,10 @@ class CloudToLocalSyncService {
             '$variantsTotal',
       );
 
-      for (final cloudVariant
-      in cloudVariants) {
+      for (final cloudVariant in cloudVariants) {
         try {
           // -------------------------------------------------
-          // SECURITY:
-          // Ignore data belonging to another shop.
+          // SECURITY
           // -------------------------------------------------
 
           final cloudShopId =
@@ -268,9 +510,7 @@ class CloudToLocalSyncService {
           // -------------------------------------------------
 
           final cloudVariantId =
-          _extractId(
-            cloudVariant,
-          );
+          _extractId(cloudVariant);
 
           if (cloudVariantId == null) {
             throw Exception(
@@ -316,8 +556,10 @@ class CloudToLocalSyncService {
           final variantData =
           <String, dynamic>{
             ...cloudVariant,
+
             'cloudId':
             cloudVariantId.toString(),
+
             'shopId':
             currentShopId,
           };
@@ -326,8 +568,7 @@ class CloudToLocalSyncService {
           // UPSERT LOCAL VARIANT
           // -------------------------------------------------
 
-          await _repository
-              .upsertCloudVariant(
+          await _repository.upsertCloudVariant(
             variantData,
             localProductId:
             localProductId,
@@ -372,16 +613,22 @@ class CloudToLocalSyncService {
     CloudToLocalSyncResult(
       productsTotal:
       productsTotal,
+
       productsSuccess:
       productsSuccess,
+
       productsFailed:
       productsFailed,
+
       variantsTotal:
       variantsTotal,
+
       variantsSuccess:
       variantsSuccess,
+
       variantsFailed:
       variantsFailed,
+
       errors:
       errors,
     );
@@ -395,7 +642,7 @@ class CloudToLocalSyncService {
     );
 
     debugPrint(
-      '☁️ CLOUD → LOCAL SYNC FINISHED',
+      '☁️ CLOUD → LOCAL PRODUCT SYNC FINISHED',
     );
 
     debugPrint(
@@ -423,6 +670,18 @@ class CloudToLocalSyncService {
       'Variant Failed: '
           '${result.variantsFailed}',
     );
+
+    if (errors.isNotEmpty) {
+      debugPrint(
+        '⚠️ SYNC ERRORS:',
+      );
+
+      for (final error in errors) {
+        debugPrint(
+          '   • $error',
+        );
+      }
+    }
 
     debugPrint(
       '================================================',

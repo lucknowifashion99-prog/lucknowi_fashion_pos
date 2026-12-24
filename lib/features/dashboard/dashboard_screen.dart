@@ -17,7 +17,6 @@ import '../staff/staff_screen.dart';
 import '../settings/settings_screen.dart';
 
 import '../../screens/printer_screen.dart';
-import '../../screens/msg91_otp_test_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -60,6 +59,7 @@ class DashboardScreen extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 title,
+                textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -83,10 +83,28 @@ class DashboardScreen extends StatelessWidget {
   // =========================================================
   // PERMISSION CHECK
   // =========================================================
+  //
+  // OWNER / ADMIN:
+  // Full dashboard access.
+  //
+  // STAFF:
+  // Uses the individual permission system.
+  // =========================================================
 
-  bool _can(StaffProvider provider, String permission) {
+  bool _can(
+      StaffProvider provider,
+      String permission,
+      ) {
+    if (provider.isAdmin) {
+      return true;
+    }
+
     return provider.hasPermission(permission);
   }
+
+  // =========================================================
+  // OPEN PAGE IF ALLOWED
+  // =========================================================
 
   void _openIfAllowed(
       BuildContext context,
@@ -97,7 +115,9 @@ class DashboardScreen extends StatelessWidget {
     if (!_can(provider, permission)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('You do not have permission to access this section.'),
+          content: Text(
+            'You do not have permission to access this section.',
+          ),
         ),
       );
       return;
@@ -127,32 +147,16 @@ class DashboardScreen extends StatelessWidget {
         final isAdmin = staffProvider.isAdmin;
 
         return Scaffold(
+          // =====================================================
+          // APP BAR
+          // =====================================================
+
           appBar: AppBar(
             title: const Text(
               'Lucknowi Fashion POS',
             ),
             centerTitle: true,
             actions: [
-              // =================================================
-              // MSG91 OTP TEST
-              // =================================================
-
-              IconButton(
-                tooltip: 'MSG91 OTP Test',
-                icon: const Icon(
-                  Icons.verified_user,
-                  color: Colors.deepPurple,
-                ),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          const Msg91OtpTestScreen(),
-                    ),
-                  );
-                },
-              ),
 
               // =================================================
               // STAFF PROFILE
@@ -211,14 +215,11 @@ class DashboardScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-
                     const PopupMenuDivider(),
-
                     const PopupMenuItem<String>(
                       value: 'logout',
                       child: ListTile(
-                        contentPadding:
-                        EdgeInsets.zero,
+                        contentPadding: EdgeInsets.zero,
                         leading: Icon(
                           Icons.logout,
                           color: Colors.red,
@@ -258,8 +259,7 @@ class DashboardScreen extends StatelessWidget {
                     BorderRadius.circular(18),
                   ),
                   child: Padding(
-                    padding:
-                    const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(16),
                     child: Row(
                       children: [
                         CircleAvatar(
@@ -274,8 +274,7 @@ class DashboardScreen extends StatelessWidget {
                           ),
                           child: Icon(
                             isAdmin
-                                ? Icons
-                                .admin_panel_settings
+                                ? Icons.admin_panel_settings
                                 : Icons.person,
                             color: isAdmin
                                 ? Colors.deepPurple
@@ -294,16 +293,13 @@ class DashboardScreen extends StatelessWidget {
                               Text(
                                 'Welcome, '
                                     '${staff?.name ?? 'Staff'}',
-                                style:
-                                const TextStyle(
+                                style: const TextStyle(
                                   fontSize: 18,
                                   fontWeight:
                                   FontWeight.bold,
                                 ),
                               ),
-
                               const SizedBox(height: 4),
-
                               Text(
                                 '${staff?.role ?? 'Staff'}'
                                     ' • '
@@ -332,79 +328,88 @@ class DashboardScreen extends StatelessWidget {
                     crossAxisCount: 2,
                     crossAxisSpacing: 14,
                     mainAxisSpacing: 14,
+                    childAspectRatio: 1.25,
                     children: [
                       // =============================================
                       // BILLING
-                      // ADMIN + STAFF
                       // =============================================
 
-                      if (_can(staffProvider, StaffPermissionType.billing))
+                      if (_can(
+                        staffProvider,
+                        StaffPermissionType.billing,
+                      ))
                         menuCard(
-                        context,
-                        'Billing',
-                        Icons.point_of_sale,
-                        Colors.green,
-                            () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                              const BillingScreen(),
-                            ),
-                          );
-                        },
-                      ),
+                          context,
+                          'Billing',
+                          Icons.point_of_sale,
+                          Colors.green,
+                              () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                const BillingScreen(),
+                              ),
+                            );
+                          },
+                        ),
 
                       // =============================================
                       // SALES HISTORY
-                      // ADMIN + STAFF
                       // =============================================
 
-                      if (_can(staffProvider, StaffPermissionType.salesHistory))
+                      if (_can(
+                        staffProvider,
+                        StaffPermissionType.salesHistory,
+                      ))
                         menuCard(
-                        context,
-                        'Sales History',
-                        Icons.receipt_long,
-                        Colors.indigo,
-                            () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                              const SalesHistoryScreen(),
-                            ),
-                          );
-                        },
-                      ),
+                          context,
+                          'Sales History',
+                          Icons.receipt_long,
+                          Colors.indigo,
+                              () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                const SalesHistoryScreen(),
+                              ),
+                            );
+                          },
+                        ),
 
                       // =============================================
                       // PRODUCTS
-                      // ADMIN + STAFF
                       // =============================================
 
-                      if (_can(staffProvider, StaffPermissionType.products))
+                      if (_can(
+                        staffProvider,
+                        StaffPermissionType.products,
+                      ))
                         menuCard(
-                        context,
-                        'Products',
-                        Icons.inventory_2,
-                        Colors.orange,
-                            () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                              const ProductScreen(),
-                            ),
-                          );
-                        },
-                      ),
+                          context,
+                          'Products',
+                          Icons.inventory_2,
+                          Colors.orange,
+                              () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                const ProductScreen(),
+                              ),
+                            );
+                          },
+                        ),
 
                       // =============================================
                       // MASTER DATA
-                      // ADMIN ONLY
                       // =============================================
 
-                      if (_can(staffProvider, StaffPermissionType.masterData))
+                      if (_can(
+                        staffProvider,
+                        StaffPermissionType.masterData,
+                      ))
                         menuCard(
                           context,
                           'Master Data',
@@ -424,10 +429,12 @@ class DashboardScreen extends StatelessWidget {
 
                       // =============================================
                       // PURCHASE
-                      // ADMIN ONLY
                       // =============================================
 
-                      if (_can(staffProvider, StaffPermissionType.purchase))
+                      if (_can(
+                        staffProvider,
+                        StaffPermissionType.purchase,
+                      ))
                         menuCard(
                           context,
                           'Purchase',
@@ -447,10 +454,12 @@ class DashboardScreen extends StatelessWidget {
 
                       // =============================================
                       // PURCHASE RETURN
-                      // ADMIN ONLY
                       // =============================================
 
-                      if (_can(staffProvider, StaffPermissionType.purchaseReturn))
+                      if (_can(
+                        staffProvider,
+                        StaffPermissionType.purchaseReturn,
+                      ))
                         menuCard(
                           context,
                           'Purchase Return',
@@ -462,7 +471,8 @@ class DashboardScreen extends StatelessWidget {
                               staffProvider,
                               StaffPermissionType.purchaseReturn,
                               const AdminGuard(
-                                child: PurchaseReturnScreen(),
+                                child:
+                                PurchaseReturnScreen(),
                               ),
                             );
                           },
@@ -470,10 +480,12 @@ class DashboardScreen extends StatelessWidget {
 
                       // =============================================
                       // REPORTS
-                      // ADMIN ONLY
                       // =============================================
 
-                      if (_can(staffProvider, StaffPermissionType.reports))
+                      if (_can(
+                        staffProvider,
+                        StaffPermissionType.reports,
+                      ))
                         menuCard(
                           context,
                           'Reports',
@@ -493,32 +505,36 @@ class DashboardScreen extends StatelessWidget {
 
                       // =============================================
                       // PRINTER
-                      // ADMIN + STAFF
                       // =============================================
 
-                      if (_can(staffProvider, StaffPermissionType.printer))
+                      if (_can(
+                        staffProvider,
+                        StaffPermissionType.printer,
+                      ))
                         menuCard(
-                        context,
-                        'Printer',
-                        Icons.print,
-                        Colors.teal,
-                            () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                              const PrinterScreen(),
-                            ),
-                          );
-                        },
-                      ),
+                          context,
+                          'Printer',
+                          Icons.print,
+                          Colors.teal,
+                              () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                const PrinterScreen(),
+                              ),
+                            );
+                          },
+                        ),
 
                       // =============================================
                       // STAFF MANAGEMENT
-                      // ADMIN ONLY
                       // =============================================
 
-                      if (_can(staffProvider, StaffPermissionType.staffManagement))
+                      if (_can(
+                        staffProvider,
+                        StaffPermissionType.staffManagement,
+                      ))
                         menuCard(
                           context,
                           'Staff',
@@ -528,7 +544,8 @@ class DashboardScreen extends StatelessWidget {
                             _openIfAllowed(
                               context,
                               staffProvider,
-                              StaffPermissionType.staffManagement,
+                              StaffPermissionType
+                                  .staffManagement,
                               const AdminGuard(
                                 child: StaffScreen(),
                               ),
@@ -538,10 +555,12 @@ class DashboardScreen extends StatelessWidget {
 
                       // =============================================
                       // SETTINGS
-                      // ADMIN ONLY
                       // =============================================
 
-                      if (_can(staffProvider, StaffPermissionType.settings))
+                      if (_can(
+                        staffProvider,
+                        StaffPermissionType.settings,
+                      ))
                         menuCard(
                           context,
                           'Settings',

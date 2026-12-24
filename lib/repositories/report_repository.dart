@@ -258,7 +258,7 @@ class ReportRepository {
           (
             SELECT SUM(
               (
-                sri.sellingPrice
+                si.sellingPrice
                 -
                 CASE
                   WHEN si.purchasePrice > 0
@@ -318,21 +318,21 @@ class ReportRepository {
           (
             SELECT SUM(
               CASE
-                WHEN (
-                  originalSale.subtotal
-                  + originalSale.gst
-                ) > 0
+                WHEN originalSale.subtotal > 0
                 THEN
                   originalSale.discount
                   *
-                  (
-                    saleItem.total
-                    /
-                    (
+                  CASE
+                    WHEN originalSale.subtotal > 0
+                    THEN
+                      (
+                        saleItem.sellingPrice
+                        * saleItem.quantity
+                      )
+                      /
                       originalSale.subtotal
-                      + originalSale.gst
-                    )
-                  )
+                    ELSE 0
+                  END
                   *
                   (
                     sri.quantity
@@ -431,7 +431,7 @@ class ReportRepository {
           (
             SELECT SUM(
               (
-                sri.sellingPrice
+                si.sellingPrice
                 -
                 CASE
                   WHEN si.purchasePrice > 0
@@ -499,21 +499,21 @@ class ReportRepository {
           (
             SELECT SUM(
               CASE
-                WHEN (
-                  originalSale.subtotal
-                  + originalSale.gst
-                ) > 0
+                WHEN originalSale.subtotal > 0
                 THEN
                   originalSale.discount
                   *
-                  (
-                    saleItem.total
-                    /
-                    (
+                  CASE
+                    WHEN originalSale.subtotal > 0
+                    THEN
+                      (
+                        saleItem.sellingPrice
+                        * saleItem.quantity
+                      )
+                      /
                       originalSale.subtotal
-                      + originalSale.gst
-                    )
-                  )
+                    ELSE 0
+                  END
                   *
                   (
                     sri.quantity
@@ -956,7 +956,7 @@ class ReportRepository {
             (
               SELECT SUM(
                 (
-                  sri.sellingPrice
+                  originalItem.sellingPrice
                   -
                   CASE
                     WHEN originalItem.purchasePrice > 0
@@ -1191,7 +1191,7 @@ class ReportRepository {
             (
               SELECT SUM(
                 (
-                  sri.sellingPrice
+                  originalItem.sellingPrice
                   -
                   CASE
                     WHEN originalItem.purchasePrice > 0
@@ -1464,7 +1464,7 @@ class ReportRepository {
             (
               SELECT SUM(
                 (
-                  sri.sellingPrice
+                  originalItem.sellingPrice
                   -
                   CASE
                     WHEN originalItem.purchasePrice > 0
@@ -1802,6 +1802,13 @@ class ReportRepository {
   // =========================================================
   // HELPERS
   // =========================================================
+
+  // =========================================================
+  // PROFIT RULE
+  // =========================================================
+  // Profit is calculated only from sellingPrice - purchasePrice.
+  // GST is intentionally excluded from every profit calculation.
+  // Sales/returns may include GST, but GST never changes profit.
 
   double _toDouble(dynamic value) {
     if (value == null) {

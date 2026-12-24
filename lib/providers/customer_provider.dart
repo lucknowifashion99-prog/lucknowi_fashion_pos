@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../models/customer.dart';
 import '../repositories/customer_repository.dart';
+import '../services/master_data_cloud_sync_service.dart';
 
 class CustomerProvider extends ChangeNotifier {
   final CustomerRepository _repository =
   CustomerRepository();
+  final _cloudSync = MasterDataCloudSyncService.instance;
 
   List<Customer> _customers = [];
 
@@ -50,6 +52,7 @@ class CustomerProvider extends ChangeNotifier {
     await _repository.insert(customer);
 
     await loadCustomers();
+    await _syncCloudSafely();
 
     return id;
   }
@@ -64,6 +67,7 @@ class CustomerProvider extends ChangeNotifier {
     await _repository.update(customer);
 
     await loadCustomers();
+    await _syncCloudSafely();
   }
 
   // =========================================================
@@ -71,7 +75,11 @@ class CustomerProvider extends ChangeNotifier {
   // =========================================================
 
   Future<void> deleteCustomer(int id) async {
-    await _repository.delete(id);
+    try {
+      await _cloudSync.deleteLocalRecord(table: 'customers', localId: id);
+    } catch (error) {
+      debugPrint('Customer cloud delete failed: $error');
+    }
 
     await loadCustomers();
   }
@@ -93,5 +101,13 @@ class CustomerProvider extends ChangeNotifier {
     await loadCustomers();
 
     return migrated;
+  }
+
+  Future<void> _syncCloudSafely() async {
+    try {
+      await _cloudSync.syncAll();
+    } catch (error) {
+      debugPrint('Customer cloud sync failed: $error');
+    }
   }
 }

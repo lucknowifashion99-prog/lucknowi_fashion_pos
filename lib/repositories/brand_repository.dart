@@ -174,6 +174,20 @@ class BrandRepository {
     return result.first['id'] as int;
   }
 
+  Future<int?> getIdByName(String name) async {
+    final db = await _databaseHelper.database;
+    final shopId = _requireShopId();
+    final result = await db.query(
+      'brands',
+      columns: ['id'],
+      where: 'LOWER(TRIM(name)) = LOWER(TRIM(?)) AND shopId = ?',
+      whereArgs: [name, shopId],
+      limit: 1,
+    );
+    if (result.isEmpty) return null;
+    return result.first['id'] as int;
+  }
+
   // =========================================================
   // SET CLOUD ID
   // =========================================================
@@ -257,9 +271,37 @@ class BrandRepository {
       limit: 1,
     );
 
+    final byName = await db.query(
+      'brands',
+      where: 'name = ? AND shopId = ?',
+      whereArgs: [name, shopId],
+      limit: 1,
+    );
+
     if (byCloudId.isNotEmpty) {
       final localId =
       byCloudId.first['id'] as int;
+
+      if (byName.isNotEmpty && byName.first['id'] != localId) {
+        await db.update(
+          'brands',
+          {'cloudId': null},
+          where: 'id = ? AND shopId = ?',
+          whereArgs: [localId, shopId],
+        );
+        final namedLocalId = byName.first['id'] as int;
+        await db.update(
+          'brands',
+          {
+            'createdAt': byName.first['createdAt'] ?? createdAt,
+            'cloudId': cloudId,
+            'shopId': shopId,
+          },
+          where: 'id = ? AND shopId = ?',
+          whereArgs: [namedLocalId, shopId],
+        );
+        return namedLocalId;
+      }
 
       await db.update(
         'brands',
@@ -329,16 +371,6 @@ class BrandRepository {
     // -------------------------------------------------------
     // 3. Existing brand by NAME + CURRENT SHOP
     // -------------------------------------------------------
-
-    final byName = await db.query(
-      'brands',
-      where: 'name = ? AND shopId = ?',
-      whereArgs: [
-        name,
-        shopId,
-      ],
-      limit: 1,
-    );
 
     if (byName.isNotEmpty) {
       final localId =

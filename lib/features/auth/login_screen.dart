@@ -1,13 +1,14 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:sendotp_flutter_sdk/sendotp_flutter_sdk.dart';
 
 import '../../providers/staff_provider.dart';
-import '../../services/auth_service.dart';
 import 'otp_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({
+    super.key,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -29,20 +30,35 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
   bool _otpLoading = false;
 
+  // =========================================================
+  // MSG91 CONFIG
+  // =========================================================
+
+  static const String _widgetId =
+      '36697a726132313137333439';
+
+  static const String _widgetAuthToken =
+      '575534TlqJ6AfhH6ab80a03P1';
+
+  // =========================================================
+  // DISPOSE
+  // =========================================================
+
   @override
   void dispose() {
     _usernameController.dispose();
     _passwordController.dispose();
     _phoneController.dispose();
+
     super.dispose();
   }
 
   // =========================================================
-  // USERNAME / PASSWORD LOGIN
+  // NORMAL USERNAME / PASSWORD LOGIN
   // =========================================================
 
   Future<void> _login() async {
-    if (_loading) {
+    if (_loading || _otpLoading) {
       return;
     }
 
@@ -81,12 +97,21 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-// Login screen ko navigation stack se hata do.
-// AppStartScreen automatically Dashboard dikhayega.
-      Navigator.popUntil(
-        context,
-            (route) => route.isFirst,
-      );
+      // =====================================================
+      // LOGIN SUCCESS
+      // =====================================================
+      //
+      // StaffProvider has already:
+      //   _loggedInStaff = localStaff;
+      //   notifyListeners();
+      //
+      // WelcomeScreen listens to StaffProvider and will
+      // automatically change itself to DashboardScreen.
+      //
+      // We only remove LoginScreen from the navigation stack.
+      // =====================================================
+
+      Navigator.of(context).pop();
     } catch (e) {
       if (!mounted) {
         return;
@@ -96,7 +121,9 @@ class _LoginScreenState extends State<LoginScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text('Login failed: $e'),
+            content: Text(
+              'Login failed: $e',
+            ),
             backgroundColor: Colors.red,
           ),
         );
@@ -123,8 +150,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return phone;
     }
 
-    if (phone.startsWith('91') &&
-        phone.length == 12) {
+    if (phone.startsWith('91') && phone.length == 12) {
       return '+$phone';
     }
 
@@ -136,19 +162,25 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // =========================================================
-  // SEND OTP
+  // SEND MSG91 OTP
   // =========================================================
 
   Future<void> _sendOtp() async {
-    if (_otpLoading) {
+    if (_otpLoading || _loading) {
       return;
     }
 
-    final phone =
-    _formatPhoneNumber(_phoneController.text);
+    final phone = _formatPhoneNumber(
+      _phoneController.text,
+    );
 
-    if (!RegExp(r'^\+91[6-9]\d{9}$')
-        .hasMatch(phone)) {
+    // =======================================================
+    // VALIDATE PHONE
+    // =======================================================
+
+    if (!RegExp(
+      r'^\+91[6-9]\d{9}$',
+    ).hasMatch(phone)) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -169,154 +201,129 @@ class _LoginScreenState extends State<LoginScreen> {
       _otpLoading = true;
     });
 
-    await AuthService.instance.sendOtp(
-      phoneNumber: phone,
-
+    try {
       // =====================================================
-      // OTP SENT
+      // INITIALIZE MSG91
       // =====================================================
 
-      onCodeSent: (verificationId) {
-        if (!mounted) {
-          return;
-        }
+      OTPWidget.initializeWidget(
+        _widgetId,
+        _widgetAuthToken,
+      );
 
-        setState(() {
-          _otpLoading = false;
-        });
+      // =====================================================
+      // REMOVE +91
+      // =====================================================
 
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => OtpScreen(
-              verificationId: verificationId,
-              phoneNumber: phone,
+      final cleanPhone = phone.replaceFirst(
+        '+91',
+        '',
+      );
+
+      // =====================================================
+      // SEND OTP
+      // =====================================================
+
+      final response = await OTPWidget.sendOTP({
+        'identifier': '91$cleanPhone',
+      });
+
+      debugPrint(
+        'MSG91 sendOTP response received.',
+      );
+
+      final Map<String, dynamic> data =
+          response ?? <String, dynamic>{};
+
+      if (data.isEmpty) {
+        throw Exception(
+          'MSG91 returned an empty response.',
+        );
+      }
+
+      // =====================================================
+      // CHECK SUCCESS
+      // =====================================================
+
+      final type = data['type']
+          ?.toString()
+          .toLowerCase();
+
+      if (type != 'success') {
+        throw Exception(
+          data['message']?.toString() ??
+              'OTP could not be sent.',
+        );
+      }
+
+      // =====================================================
+      // GET REQUEST ID
+      // =====================================================
+
+      final reqId = data['message']
+          ?.toString()
+          .trim();
+
+      if (reqId == null || reqId.isEmpty) {
+        throw Exception(
+          'MSG91 request ID was not returned.',
+        );
+      }
+
+      debugPrint(
+        'MSG91 OTP request created.',
+      );
+
+      // =====================================================
+      // OPEN OTP SCREEN
+      // =====================================================
+
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _otpLoading = false;
+      });
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OtpScreen(
+            phoneNumber: phone,
+            reqId: reqId,
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint(
+        'MSG91 send OTP error: $e',
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'OTP send failed: $e',
+            ),
+            backgroundColor: Colors.red,
+            duration: const Duration(
+              seconds: 5,
             ),
           ),
         );
-      },
-
-      // =====================================================
-      // VERIFICATION ERROR
-      // =====================================================
-
-      onError: (message) {
-        if (!mounted) {
-          return;
-        }
-
+    } finally {
+      if (mounted) {
         setState(() {
           _otpLoading = false;
         });
-
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(message),
-              backgroundColor: Colors.red,
-              duration: const Duration(seconds: 5),
-            ),
-          );
-      },
-
-      // =====================================================
-      // ANDROID AUTO VERIFICATION
-      // =====================================================
-
-      onAutoVerified: (credential) async {
-        try {
-          final userCredential =
-          await credentialToUserCredential(
-            credential,
-          );
-
-          final user = userCredential.user;
-
-          if (user == null) {
-            throw Exception(
-              'Firebase user could not be created.',
-            );
-          }
-
-          if (!mounted) {
-            return;
-          }
-
-          final success = await context
-              .read<StaffProvider>()
-              .loginWithFirebaseUser(user);
-
-          if (!mounted) {
-            return;
-          }
-
-          if (!success) {
-            await AuthService.instance.signOut();
-
-            setState(() {
-              _otpLoading = false;
-            });
-
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Phone verified, but this number is not linked to a staff account.',
-                  ),
-                  backgroundColor: Colors.orange,
-                ),
-              );
-
-            return;
-          }
-
-          setState(() {
-            _otpLoading = false;
-          });
-
-          ScaffoldMessenger.of(context)
-              .showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Phone verified. Login successful!',
-              ),
-            ),
-          );
-        } catch (e) {
-          if (!mounted) {
-            return;
-          }
-
-          setState(() {
-            _otpLoading = false;
-          });
-
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text(
-                  'Phone verification failed: $e',
-                ),
-                backgroundColor: Colors.red,
-              ),
-            );
-        }
-      },
-    );
-  }
-
-  // =========================================================
-  // CREATE USER CREDENTIAL FROM PHONE CREDENTIAL
-  // =========================================================
-
-  Future<UserCredential> credentialToUserCredential(
-      dynamic credential,
-      ) async {
-    return await FirebaseAuth.instance
-        .signInWithCredential(credential);
+      }
+    }
   }
 
   // =========================================================
@@ -326,19 +333,30 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: 'Back',
+          onPressed: () {
+            Navigator.of(context).pop();
+          },
+        ),
+        title: const Text('Login'),
+        centerTitle: true,
+      ),
+
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(
-                maxWidth: 420,
+                maxWidth: 430,
               ),
               child: Card(
                 elevation: 6,
                 shape: RoundedRectangleBorder(
-                  borderRadius:
-                  BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(24),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(28),
@@ -356,13 +374,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           backgroundColor:
                           Theme.of(context)
                               .colorScheme
-                              .primary
-                              .withValues(
-                            alpha: 0.12,
-                          ),
+                              .primaryContainer,
                           child: Icon(
-                            Icons.store,
-                            size: 46,
+                            Icons.storefront,
+                            size: 45,
                             color: Theme.of(context)
                                 .colorScheme
                                 .primary,
@@ -375,8 +390,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           'Lucknowi Fashion',
                           style: TextStyle(
                             fontSize: 27,
-                            fontWeight:
-                            FontWeight.bold,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
 
@@ -386,8 +400,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           'POS Login',
                           style: TextStyle(
                             fontSize: 16,
-                            color:
-                            Colors.grey.shade600,
+                            color: Colors.grey.shade600,
                           ),
                         ),
 
@@ -398,30 +411,21 @@ class _LoginScreenState extends State<LoginScreen> {
                         // =================================================
 
                         TextFormField(
-                          controller:
-                          _usernameController,
-                          enabled: !_loading &&
-                              !_otpLoading,
-                          textInputAction:
-                          TextInputAction.next,
+                          controller: _usernameController,
+                          enabled: !_loading && !_otpLoading,
+                          textInputAction: TextInputAction.next,
                           autofillHints: const [
                             AutofillHints.username,
                           ],
-                          decoration:
-                          InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'Username',
-                            hintText:
-                            'Enter username',
-                            prefixIcon:
-                            const Icon(
+                            hintText: 'Enter username',
+                            prefixIcon: const Icon(
                               Icons.account_circle,
                             ),
-                            border:
-                            OutlineInputBorder(
+                            border: OutlineInputBorder(
                               borderRadius:
-                              BorderRadius.circular(
-                                14,
-                              ),
+                              BorderRadius.circular(14),
                             ),
                           ),
                           validator: (value) {
@@ -441,34 +445,27 @@ class _LoginScreenState extends State<LoginScreen> {
                         // =================================================
 
                         TextFormField(
-                          controller:
-                          _passwordController,
-                          enabled: !_loading &&
-                              !_otpLoading,
-                          obscureText:
-                          _obscurePassword,
-                          textInputAction:
-                          TextInputAction.done,
+                          controller: _passwordController,
+                          enabled: !_loading && !_otpLoading,
+                          obscureText: _obscurePassword,
+                          textInputAction: TextInputAction.done,
                           autofillHints: const [
                             AutofillHints.password,
                           ],
                           onFieldSubmitted: (_) {
-                            _login();
+                            if (!_loading && !_otpLoading) {
+                              _login();
+                            }
                           },
-                          decoration:
-                          InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'Password',
-                            hintText:
-                            'Enter password',
-                            prefixIcon:
-                            const Icon(
+                            hintText: 'Enter password',
+                            prefixIcon: const Icon(
                               Icons.lock,
                             ),
-                            suffixIcon:
-                            IconButton(
+                            suffixIcon: IconButton(
                               onPressed:
-                              _loading ||
-                                  _otpLoading
+                              _loading || _otpLoading
                                   ? null
                                   : () {
                                 setState(() {
@@ -478,17 +475,13 @@ class _LoginScreenState extends State<LoginScreen> {
                               },
                               icon: Icon(
                                 _obscurePassword
-                                    ? Icons
-                                    .visibility_off
+                                    ? Icons.visibility_off
                                     : Icons.visibility,
                               ),
                             ),
-                            border:
-                            OutlineInputBorder(
+                            border: OutlineInputBorder(
                               borderRadius:
-                              BorderRadius.circular(
-                                14,
-                              ),
+                              BorderRadius.circular(14),
                             ),
                           ),
                           validator: (value) {
@@ -510,11 +503,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         SizedBox(
                           width: double.infinity,
                           height: 52,
-                          child:
-                          ElevatedButton.icon(
+                          child: ElevatedButton.icon(
                             onPressed:
-                            _loading ||
-                                _otpLoading
+                            _loading || _otpLoading
                                 ? null
                                 : _login,
                             icon: _loading
@@ -533,11 +524,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               _loading
                                   ? 'Signing in...'
                                   : 'LOGIN',
-                              style:
-                              const TextStyle(
+                              style: const TextStyle(
                                 fontSize: 16,
-                                fontWeight:
-                                FontWeight.bold,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                           ),
@@ -552,91 +541,70 @@ class _LoginScreenState extends State<LoginScreen> {
                         Row(
                           children: [
                             Expanded(
-                              child:
-                              Divider(
-                                color: Colors
-                                    .grey
-                                    .shade300,
+                              child: Divider(
+                                color: Colors.grey.shade300,
                               ),
                             ),
                             Padding(
                               padding:
-                              const EdgeInsets
-                                  .symmetric(
+                              const EdgeInsets.symmetric(
                                 horizontal: 12,
                               ),
                               child: Text(
                                 'OR',
                                 style: TextStyle(
-                                  color: Colors
-                                      .grey
-                                      .shade600,
-                                  fontWeight:
-                                  FontWeight.bold,
+                                  color:
+                                  Colors.grey.shade600,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
                             Expanded(
-                              child:
-                              Divider(
-                                color: Colors
-                                    .grey
-                                    .shade300,
+                              child: Divider(
+                                color: Colors.grey.shade300,
                               ),
                             ),
                           ],
                         ),
 
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 24),
 
                         // =================================================
                         // MOBILE NUMBER
                         // =================================================
 
-                        TextField(
-                          controller:
-                          _phoneController,
-                          enabled: !_loading &&
-                              !_otpLoading,
-                          keyboardType:
-                          TextInputType.phone,
-                          maxLength: 10,
-                          decoration:
-                          InputDecoration(
-                            counterText: '',
-                            labelText:
-                            'Mobile Number',
+                        TextFormField(
+                          controller: _phoneController,
+                          enabled: !_loading && !_otpLoading,
+                          keyboardType: TextInputType.phone,
+                          textInputAction: TextInputAction.done,
+                          decoration: InputDecoration(
+                            labelText: 'Mobile Number',
                             hintText:
-                            '9876543210',
-                            prefixText: '+91 ',
-                            prefixIcon:
-                            const Icon(
-                              Icons.phone,
+                            'Enter 10-digit mobile number',
+                            prefixIcon: const Icon(
+                              Icons.phone_android,
                             ),
-                            border:
-                            OutlineInputBorder(
+                            prefixText: '+91 ',
+                            border: OutlineInputBorder(
                               borderRadius:
-                              BorderRadius.circular(
-                                14,
-                              ),
+                              BorderRadius.circular(14),
                             ),
                           ),
                         ),
 
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 16),
 
                         // =================================================
-                        // SEND OTP
+                        // OTP LOGIN BUTTON
                         // =================================================
 
                         SizedBox(
                           width: double.infinity,
                           height: 52,
-                          child:
-                          OutlinedButton.icon(
+                          child: OutlinedButton.icon(
                             onPressed:
-                            _loading ||
-                                _otpLoading
+                            _loading || _otpLoading
                                 ? null
                                 : _sendOtp,
                             icon: _otpLoading
@@ -649,30 +617,28 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                             )
                                 : const Icon(
-                              Icons.sms,
+                              Icons.sms_outlined,
                             ),
                             label: Text(
                               _otpLoading
-                                  ? 'Sending OTP...'
+                                  ? 'SENDING OTP...'
                                   : 'LOGIN WITH OTP',
-                              style:
-                              const TextStyle(
-                                fontSize: 15,
-                                fontWeight:
-                                FontWeight.bold,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                           ),
                         ),
 
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 12),
 
                         Text(
-                          'Authorized staff only',
+                          'OTP verification is secured by MSG91',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12,
-                            color:
-                            Colors.grey.shade600,
+                            color: Colors.grey.shade600,
                           ),
                         ),
                       ],

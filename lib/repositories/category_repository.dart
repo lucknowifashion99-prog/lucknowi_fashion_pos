@@ -248,9 +248,41 @@ class CategoryRepository {
       limit: 1,
     );
 
+    final byName = await db.query(
+      'categories',
+      where: 'name = ? AND shopId = ?',
+      whereArgs: [name, shopId],
+      limit: 1,
+    );
+
     if (byCloudId.isNotEmpty) {
       final localId =
       byCloudId.first['id'] as int;
+
+      // A previous sync can attach this cloudId to the wrong local row.
+      // Prefer the row already owning the unique category name, then clear
+      // the stale mapping to avoid UNIQUE(shopId, name) update failures.
+      if (byName.isNotEmpty && byName.first['id'] != localId) {
+        await db.update(
+          'categories',
+          {'cloudId': null},
+          where: 'id = ? AND shopId = ?',
+          whereArgs: [localId, shopId],
+        );
+        final namedLocalId = byName.first['id'] as int;
+        await db.update(
+          'categories',
+          {
+            'image': data['image'],
+            'createdAt': byName.first['createdAt'] ?? createdAt,
+            'cloudId': cloudId,
+            'shopId': shopId,
+          },
+          where: 'id = ? AND shopId = ?',
+          whereArgs: [namedLocalId, shopId],
+        );
+        return namedLocalId;
+      }
 
       await db.update(
         'categories',
@@ -322,16 +354,6 @@ class CategoryRepository {
     // -------------------------------------------------------
     // 3. Existing category by NAME + CURRENT SHOP
     // -------------------------------------------------------
-
-    final byName = await db.query(
-      'categories',
-      where: 'name = ? AND shopId = ?',
-      whereArgs: [
-        name,
-        shopId,
-      ],
-      limit: 1,
-    );
 
     if (byName.isNotEmpty) {
       final localId =

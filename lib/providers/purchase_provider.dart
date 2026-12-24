@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../repositories/purchase_repository.dart';
+import '../services/transaction_cloud_sync_service.dart';
 
 class PurchaseProvider extends ChangeNotifier {
   final PurchaseRepository _repository =
@@ -60,6 +61,12 @@ class PurchaseProvider extends ChangeNotifier {
       createdAt: createdAt,
       items: items,
     );
+
+    try {
+      await TransactionCloudSyncService.instance.syncAll();
+    } catch (error) {
+      debugPrint('Purchase cloud sync failed: $error');
+    }
 
     await loadPurchases();
 

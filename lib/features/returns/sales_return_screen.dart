@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/sale.dart';
 import '../../models/sale_item.dart';
 import '../../repositories/sale_repository.dart';
+import '../../services/transaction_cloud_sync_service.dart';
 
 class SalesReturnScreen extends StatefulWidget {
   final Sale sale;
@@ -494,6 +495,12 @@ class _SalesReturnScreenState
 
         staffId: widget.sale.staffId,
       );
+
+      try {
+        await TransactionCloudSyncService.instance.syncAll();
+      } catch (error) {
+        debugPrint('Sales return cloud sync failed: $error');
+      }
 
       if (!mounted) return;
 

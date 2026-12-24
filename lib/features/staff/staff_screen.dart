@@ -76,7 +76,31 @@ class _StaffScreenState extends State<StaffScreen> {
       text: staff?.phoneNumber ?? '',
     );
 
-    String selectedRole = staff?.role ?? 'Staff';
+    // =========================================================
+    // ROLE
+    // =========================================================
+    //
+    // Owner may exist as "owner" or "Owner".
+    // For editing Owner, keep role locked as owner.
+    // Admin/Staff remain selectable.
+    //
+
+    final rawRole = staff?.role.trim() ?? '';
+
+    final normalizedRole = rawRole.toLowerCase();
+
+    final isOwnerEdit =
+        isEdit && normalizedRole == 'owner';
+
+    String selectedRole;
+
+    if (isOwnerEdit) {
+      selectedRole = 'owner';
+    } else if (normalizedRole == 'admin') {
+      selectedRole = 'Admin';
+    } else {
+      selectedRole = 'Staff';
+    }
 
     try {
       await showDialog(
@@ -237,24 +261,40 @@ class _StaffScreenState extends State<StaffScreen> {
 
                           DropdownButtonFormField<String>(
                             initialValue: selectedRole,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Role',
-                              prefixIcon: Icon(
+                              prefixIcon: const Icon(
                                 Icons.admin_panel_settings,
                               ),
-                              border: OutlineInputBorder(),
+                              border: const OutlineInputBorder(),
+                              helperText: isOwnerEdit
+                                  ? 'Owner role cannot be changed'
+                                  : null,
                             ),
-                            items: const [
-                              DropdownMenuItem(
+
+                            // Owner gets exactly ONE matching item.
+                            items: isOwnerEdit
+                                ? const [
+                              DropdownMenuItem<String>(
+                                value: 'owner',
+                                child: Text('Owner'),
+                              ),
+                            ]
+                                : const [
+                              DropdownMenuItem<String>(
                                 value: 'Admin',
                                 child: Text('Admin'),
                               ),
-                              DropdownMenuItem(
+                              DropdownMenuItem<String>(
                                 value: 'Staff',
                                 child: Text('Staff'),
                               ),
                             ],
-                            onChanged: (value) {
+
+                            // Owner role is locked.
+                            onChanged: isOwnerEdit
+                                ? null
+                                : (value) {
                               if (value == null) {
                                 return;
                               }
@@ -305,7 +345,12 @@ class _StaffScreenState extends State<StaffScreen> {
                         passwordController.text.trim(),
                         phoneNumber: formattedPhone,
                         firebaseUid: staff?.firebaseUid,
+
+                        // IMPORTANT:
+                        // Owner remains lowercase "owner".
+                        // Admin and Staff keep their existing format.
                         role: selectedRole,
+
                         isActive:
                         staff?.isActive ?? true,
                         createdAt:
@@ -326,31 +371,28 @@ class _StaffScreenState extends State<StaffScreen> {
                           );
                         }
 
-                        if (!context.mounted) {
+                        if (!mounted) {
                           return;
                         }
 
                         Navigator.pop(dialogContext);
 
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(
+                        ScaffoldMessenger.of(this.context).showSnackBar(
                           SnackBar(
                             content: Text(
                               isEdit
                                   ? 'Staff updated successfully'
                                   : 'Staff added successfully',
                             ),
-                            backgroundColor:
-                            Colors.green,
+                            backgroundColor: Colors.green,
                           ),
                         );
                       } catch (e) {
-                        if (!context.mounted) {
+                        if (!mounted) {
                           return;
                         }
 
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(
+                        ScaffoldMessenger.of(this.context).showSnackBar(
                           SnackBar(
                             content: Text(
                               'Failed: $e',
@@ -375,10 +417,12 @@ class _StaffScreenState extends State<StaffScreen> {
         },
       );
     } finally {
-      nameController.dispose();
-      usernameController.dispose();
-      passwordController.dispose();
-      phoneController.dispose();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        nameController.dispose();
+        usernameController.dispose();
+        passwordController.dispose();
+        phoneController.dispose();
+      });
     }
   }
 

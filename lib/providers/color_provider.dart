@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../models/color_model.dart';
 import '../repositories/color_repository.dart';
+import '../services/master_data_cloud_sync_service.dart';
 
 class ColorProvider extends ChangeNotifier {
   final ColorRepository _repository = ColorRepository();
+  final _cloudSync = MasterDataCloudSyncService.instance;
 
   final List<ColorModel> _colors = [];
 
@@ -52,6 +54,7 @@ class ColorProvider extends ChangeNotifier {
   Future<void> addColor(ColorModel color) async {
     await _repository.insert(color);
     await loadColors();
+    await _syncCloudSafely();
   }
 
   // =========================================================
@@ -67,6 +70,7 @@ class ColorProvider extends ChangeNotifier {
 
     await _repository.update(color);
     await loadColors();
+    await _syncCloudSafely();
   }
 
   // =========================================================
@@ -74,7 +78,11 @@ class ColorProvider extends ChangeNotifier {
   // =========================================================
 
   Future<void> deleteColor(int id) async {
-    await _repository.delete(id);
+    try {
+      await _cloudSync.deleteLocalRecord(table: 'colors', localId: id);
+    } catch (error) {
+      debugPrint('Color cloud delete failed: $error');
+    }
     await loadColors();
   }
 
@@ -95,5 +103,13 @@ class ColorProvider extends ChangeNotifier {
     }
 
     return migrated;
+  }
+
+  Future<void> _syncCloudSafely() async {
+    try {
+      await _cloudSync.syncAll();
+    } catch (error) {
+      debugPrint('Color cloud sync failed: $error');
+    }
   }
 }

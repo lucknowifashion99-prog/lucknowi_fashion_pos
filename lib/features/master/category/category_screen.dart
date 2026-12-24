@@ -173,18 +173,53 @@ class _CategoryScreenState
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(
-        SnackBar(
-          duration:
-          const Duration(seconds: 4),
-          content: Text(
-            'Cloud Sync Complete\n'
-                'Uploaded: ${result.totalUploaded}  |  '
-                'Downloaded: ${result.totalDownloaded}',
+      if (result.totalFailed > 0) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text('Sync finished with ${result.totalFailed} failures'),
+            content: SizedBox(
+              width: 480,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Uploaded: ${result.totalUploaded}  |  '
+                      'Downloaded: ${result.totalDownloaded}',
+                    ),
+                    const SizedBox(height: 12),
+                    ...result.errors.map(
+                      (error) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: SelectableText('• $error'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Close'),
+              ),
+            ],
           ),
-        ),
-      );
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 4),
+            content: Text(
+              'Cloud Sync Complete\n'
+              'Uploaded: ${result.totalUploaded}  |  '
+              'Downloaded: ${result.totalDownloaded}  |  Failed: 0',
+            ),
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
 

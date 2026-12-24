@@ -6,6 +6,7 @@ import '../../models/sale_item.dart';
 
 import '../../repositories/customer_repository.dart';
 import '../../repositories/sale_repository.dart';
+import '../../services/transaction_cloud_sync_service.dart';
 
 import 'bill_preview.dart';
 
@@ -72,6 +73,20 @@ class _SalesHistoryScreenState
     }
 
     try {
+      try {
+        final syncResult =
+            await TransactionCloudSyncService.instance.syncAll();
+        debugPrint(
+          'Sales history refresh sync: uploaded ${syncResult.uploaded}, '
+          'downloaded ${syncResult.downloaded}, failed ${syncResult.failed}',
+        );
+        for (final error in syncResult.errors) {
+          debugPrint('Sales history sync error: $error');
+        }
+      } catch (syncError) {
+        debugPrint('Sales history cloud sync failed: $syncError');
+      }
+
       final sales =
       await _repository.getAllSales();
 

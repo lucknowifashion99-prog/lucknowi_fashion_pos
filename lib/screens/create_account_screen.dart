@@ -1,9 +1,12 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:http/http.dart' as http;
 import 'package:sendotp_flutter_sdk/sendotp_flutter_sdk.dart';
 
+import '../providers/staff_provider.dart';
+import '../features/dashboard/dashboard_screen.dart';
 import '../services/staff_account_service.dart';
 
 class CreateAccountScreen extends StatefulWidget {
@@ -18,57 +21,47 @@ class CreateAccountScreen extends StatefulWidget {
 
 class _CreateAccountScreenState
     extends State<CreateAccountScreen> {
-  final _formKey = GlobalKey<FormState>();
+  final _formKey =
+  GlobalKey<FormState>();
 
-  final _phoneController =
+  final TextEditingController
+  _phoneController =
   TextEditingController();
 
-  final _otpController =
+  final TextEditingController
+  _otpController =
   TextEditingController();
 
-  final _nameController =
+  final TextEditingController
+  _nameController =
   TextEditingController();
 
-  final _shopNameController =
+  final TextEditingController
+  _shopNameController =
   TextEditingController();
 
-  final _usernameController =
+  final TextEditingController
+  _usernameController =
   TextEditingController();
 
-  final _passwordController =
+  final TextEditingController
+  _passwordController =
   TextEditingController();
 
-  final _confirmPasswordController =
+  final TextEditingController
+  _confirmPasswordController =
   TextEditingController();
 
-  // =========================================================
-  // MSG91 CONFIG
-  // =========================================================
-
-  // IMPORTANT:
-  // Apne existing MSG91 Widget ID yahan rakho.
   static const String _widgetId =
       '36697a726132313137333439';
 
-  // IMPORTANT:
-  // Apna existing MSG91 Client-side token yahan rakho.
-  // Is value ko kisi ke saath share mat karna.
   static const String _widgetAuthToken =
       '575534TlqJ6AfhH6ab80a03P1';
 
-  // Local Firebase Functions emulator.
-  //
-  // Jab production Firebase Function deploy hoga,
-  // is URL ko production URL se replace karenge.
-  static const String _backendVerifyUrl =
-      'http://127.0.0.1:5001/'
-      'lucknowi-fashion-pos/'
-      'asia-south1/'
-      'verifyMsg91AccessToken';
-
-  // =========================================================
-  // STATE
-  // =========================================================
+  static const String
+  _registrationVerifyUrl =
+      'https://asia-south1-lucknowi-fashion-pos.cloudfunctions.net/'
+      'verifyMsg91RegistrationAccessToken';
 
   bool _otpSent = false;
   bool _otpVerified = false;
@@ -76,6 +69,11 @@ class _CreateAccountScreenState
   bool _sdkReady = false;
 
   String? _reqId;
+
+  // IMPORTANT:
+  // This is MSG91 access token.
+  // It is NOT Firebase custom token.
+  String? _registrationAccessToken;
 
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -86,10 +84,6 @@ class _CreateAccountScreenState
     _initializeMsg91();
   }
 
-  // =========================================================
-  // MSG91 INITIALIZE
-  // =========================================================
-
   void _initializeMsg91() {
     try {
       OTPWidget.initializeWidget(
@@ -98,7 +92,13 @@ class _CreateAccountScreenState
       );
 
       _sdkReady = true;
+
+      debugPrint(
+        'MSG91 initialized successfully.',
+      );
     } catch (e) {
+      _sdkReady = false;
+
       debugPrint(
         'MSG91 initialization failed: $e',
       );
@@ -118,17 +118,15 @@ class _CreateAccountScreenState
     super.dispose();
   }
 
-  // =========================================================
-  // PHONE
-  // =========================================================
-
   String _cleanPhone() {
     return _phoneController.text
         .replaceAll(RegExp(r'\D'), '')
         .trim();
   }
 
-  bool _isValidPhone(String phone) {
+  bool _isValidPhone(
+      String phone,
+      ) {
     return RegExp(
       r'^[6-9]\d{9}$',
     ).hasMatch(phone);
@@ -139,9 +137,7 @@ class _CreateAccountScreenState
   // =========================================================
 
   Future<void> _sendOtp() async {
-    if (_loading) {
-      return;
-    }
+    if (_loading) return;
 
     if (!_sdkReady) {
       _showMessage(
@@ -151,7 +147,8 @@ class _CreateAccountScreenState
       return;
     }
 
-    final phone = _cleanPhone();
+    final phone =
+    _cleanPhone();
 
     if (!_isValidPhone(phone)) {
       _showMessage(
@@ -165,10 +162,13 @@ class _CreateAccountScreenState
 
     setState(() {
       _loading = true;
+      _otpVerified = false;
+      _registrationAccessToken = null;
     });
 
     try {
-      final response = await OTPWidget.sendOTP({
+      final response =
+      await OTPWidget.sendOTP({
         'identifier': '91$phone',
       });
 
@@ -176,17 +176,15 @@ class _CreateAccountScreenState
         'MSG91 sendOTP response: $response',
       );
 
-      final Map<String, dynamic> data =
-          response ?? <String, dynamic>{};
-
-      if (data.isEmpty) {
-        throw Exception(
-          'MSG91 ne empty response diya.',
-        );
-      }
+      final data =
+          response ??
+              <String, dynamic>{};
 
       final type =
-      data['type']?.toString().toLowerCase();
+          data['type']
+              ?.toString()
+              .toLowerCase() ??
+              '';
 
       if (type != 'success') {
         throw Exception(
@@ -195,26 +193,32 @@ class _CreateAccountScreenState
         );
       }
 
-      // -----------------------------------------------------
-      // Some MSG91 configurations may return token directly.
-      // Normally we receive reqId/message here.
-      // -----------------------------------------------------
-
-      final immediateToken =
+      String token =
           data['access-token']
               ?.toString()
               .trim() ??
               '';
 
-      if (immediateToken.isNotEmpty) {
+      if (token.isEmpty) {
+        token =
+            data['accessToken']
+                ?.toString()
+                .trim() ??
+                '';
+      }
+
+      if (token.isNotEmpty) {
         await _verifyAccessTokenWithBackend(
-          immediateToken,
+          token,
         );
         return;
       }
 
       final reqId =
-          data['message']?.toString().trim() ?? '';
+          data['message']
+              ?.toString()
+              .trim() ??
+              '';
 
       if (reqId.isEmpty) {
         throw Exception(
@@ -228,16 +232,14 @@ class _CreateAccountScreenState
         _reqId = reqId;
         _otpSent = true;
         _otpVerified = false;
+        _registrationAccessToken = null;
+        _otpController.clear();
       });
 
       _showMessage(
         'OTP sent successfully.',
       );
     } catch (e) {
-      debugPrint(
-        'MSG91 send OTP error: $e',
-      );
-
       if (!mounted) return;
 
       _showMessage(
@@ -258,12 +260,13 @@ class _CreateAccountScreenState
   // =========================================================
 
   Future<void> _verifyOtp() async {
-    if (_loading) {
-      return;
-    }
+    if (_loading) return;
 
-    final reqId = _reqId?.trim() ?? '';
-    final otp = _otpController.text.trim();
+    final reqId =
+        _reqId?.trim() ?? '';
+
+    final otp =
+    _otpController.text.trim();
 
     if (reqId.isEmpty) {
       _showMessage(
@@ -286,7 +289,8 @@ class _CreateAccountScreenState
     });
 
     try {
-      final response = await OTPWidget.verifyOTP({
+      final response =
+      await OTPWidget.verifyOTP({
         'reqId': reqId,
         'otp': otp,
       });
@@ -295,17 +299,15 @@ class _CreateAccountScreenState
         'MSG91 verifyOTP response: $response',
       );
 
-      final Map<String, dynamic> data =
-          response ?? <String, dynamic>{};
-
-      if (data.isEmpty) {
-        throw Exception(
-          'MSG91 ne empty verification response diya.',
-        );
-      }
+      final data =
+          response ??
+              <String, dynamic>{};
 
       final type =
-      data['type']?.toString().toLowerCase();
+          data['type']
+              ?.toString()
+              .toLowerCase() ??
+              '';
 
       if (type != 'success') {
         throw Exception(
@@ -314,9 +316,6 @@ class _CreateAccountScreenState
         );
       }
 
-      // IMPORTANT:
-      // sendotp_flutter_sdk successful verification
-      // me JWT token "message" field me return kar raha hai.
       String accessToken =
           data['access-token']
               ?.toString()
@@ -325,31 +324,34 @@ class _CreateAccountScreenState
 
       if (accessToken.isEmpty) {
         accessToken =
-            data['message']
+            data['accessToken']
                 ?.toString()
                 .trim() ??
                 '';
       }
 
       if (accessToken.isEmpty) {
-        throw Exception(
-          'OTP verified but access-token nahi mila.',
-        );
+        final message =
+            data['message']
+                ?.toString()
+                .trim() ??
+                '';
+
+        if (message.split('.').length == 3) {
+          accessToken = message;
+        }
       }
 
-      debugPrint(
-        'MSG91 OTP verified. '
-            'Sending access token to backend.',
-      );
+      if (accessToken.isEmpty) {
+        throw Exception(
+          'OTP verified but MSG91 access-token nahi mila.',
+        );
+      }
 
       await _verifyAccessTokenWithBackend(
         accessToken,
       );
     } catch (e) {
-      debugPrint(
-        'MSG91 verify OTP error: $e',
-      );
-
       if (!mounted) return;
 
       _showMessage(
@@ -366,12 +368,15 @@ class _CreateAccountScreenState
   }
 
   // =========================================================
-  // VERIFY MSG91 TOKEN WITH FIREBASE BACKEND
+  // VERIFY REGISTRATION TOKEN
   // =========================================================
 
-  Future<void> _verifyAccessTokenWithBackend(
-      String accessToken) async {
-    final token = accessToken.trim();
+  Future<void>
+  _verifyAccessTokenWithBackend(
+      String accessToken,
+      ) async {
+    final token =
+    accessToken.trim();
 
     if (token.isEmpty) {
       throw Exception(
@@ -379,20 +384,36 @@ class _CreateAccountScreenState
       );
     }
 
-    final response = await http.post(
-      Uri.parse(_backendVerifyUrl),
+    final response =
+    await http
+        .post(
+      Uri.parse(
+        _registrationVerifyUrl,
+      ),
       headers: const {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
+        'Content-Type':
+        'application/json',
+        'Accept':
+        'application/json',
       },
       body: jsonEncode({
         'accessToken': token,
       }),
+    )
+        .timeout(
+      const Duration(
+        seconds: 20,
+      ),
     );
 
     debugPrint(
-      'MSG91 backend verification: '
+      'Registration verification status: '
           '${response.statusCode}',
+    );
+
+    debugPrint(
+      'Registration verification response: '
+          '${response.body}',
     );
 
     Map<String, dynamic>? data;
@@ -401,44 +422,74 @@ class _CreateAccountScreenState
       final decoded =
       jsonDecode(response.body);
 
-      if (decoded is Map<String, dynamic>) {
+      if (decoded
+      is Map<String, dynamic>) {
         data = decoded;
       }
-    } catch (_) {
-      data = null;
-    }
+    } catch (_) {}
 
-    if (response.statusCode < 200 ||
-        response.statusCode >= 300 ||
-        data?['verified'] != true) {
+    if (response.statusCode == 409) {
       throw Exception(
         data?['message']?.toString() ??
-            'MSG91 backend verification failed.',
+            'This mobile number is already registered.',
       );
     }
 
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300) {
+      throw Exception(
+        data?['message']?.toString() ??
+            'Registration verification failed.',
+      );
+    }
+
+    if (data?['verified'] != true) {
+      throw Exception(
+        data?['message']?.toString() ??
+            'Mobile verification failed.',
+      );
+    }
+
+    if (data?['canRegister'] != true) {
+      throw Exception(
+        data?['message']?.toString() ??
+            'This mobile number cannot be used for registration.',
+      );
+    }
+
+    if (data?['alreadyRegistered'] ==
+        true) {
+      throw Exception(
+        data?['message']?.toString() ??
+            'This mobile number is already registered.',
+      );
+    }
+
+    // IMPORTANT:
+    // Save MSG91 token, NOT Firebase custom token.
     if (!mounted) return;
 
     setState(() {
+      _registrationAccessToken =
+          token;
       _otpVerified = true;
       _otpSent = true;
     });
 
     _showMessage(
-      'Mobile number verified successfully.',
+      'Mobile number verified. You can now create your account.',
     );
   }
 
   // =========================================================
-  // CREATE OWNER ACCOUNT
+  // CREATE ACCOUNT
   // =========================================================
-
   Future<void> _createAccount() async {
     if (_loading) {
       return;
     }
 
-    if (!_otpVerified) {
+    if (!_otpVerified || _registrationAccessToken == null) {
       _showMessage(
         'Please verify your mobile number first.',
         isError: true,
@@ -446,25 +497,167 @@ class _CreateAccountScreenState
       return;
     }
 
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    final name = _nameController.text.trim();
+    final shopName = _shopNameController.text.trim();
+    final username = _usernameController.text.trim();
+    final password = _passwordController.text;
+    final rawPhone = _phoneController.text.trim();
 
-    final password =
-    _passwordController.text.trim();
+    final phoneDigits =
+    rawPhone.replaceAll(RegExp(r'\D'), '');
 
-    final confirmPassword =
-    _confirmPasswordController.text.trim();
+    final phone = phoneDigits.length == 10
+        ? '+91$phoneDigits'
+        : rawPhone;
 
-    if (password != confirmPassword) {
+    if (name.isEmpty ||
+        shopName.isEmpty ||
+        username.isEmpty ||
+        password.isEmpty ||
+        phone.isEmpty) {
       _showMessage(
-        'Passwords do not match.',
+        'Please fill all required fields.',
         isError: true,
       );
       return;
     }
 
-    final phone = _cleanPhone();
+    setState(() {
+      _loading = true;
+    });
+
+    try {
+      debugPrint('======================================');
+      debugPrint('CREATE OWNER ACCOUNT START');
+      debugPrint('Username: $username');
+      debugPrint('======================================');
+
+      // =========================================================
+      // CREATE OWNER ACCOUNT
+      // =========================================================
+
+      final result =
+      await StaffAccountService.instance.createOwnerAccount(
+        name: name,
+        shopName: shopName,
+        username: username,
+        password: password,
+        phoneNumber: phone,
+        registrationAccessToken:
+        _registrationAccessToken!,
+      );
+
+      debugPrint('Owner account created.');
+      debugPrint('UID: ${result.uid}');
+      debugPrint('Username: ${result.username}');
+      debugPrint('Shop ID: ${result.shopId}');
+
+      if (!mounted) {
+        return;
+      }
+
+      // =========================================================
+      // IMPORTANT:
+      // Firebase account was created and authenticated by
+      // StaffAccountService.
+      //
+      // Now connect that Firebase session to StaffProvider.
+      // This sets _loggedInStaff and makes isLoggedIn = true.
+      // =========================================================
+      final staffProvider =
+      context.read<StaffProvider>();
+
+// Login through the same platform-specific login system
+// already used by the POS.
+//
+// Windows -> Firebase REST login
+// Android -> Firebase Auth login
+      final loggedIn = await staffProvider.login(
+        username,
+        password,
+      );
+
+      if (!loggedIn) {
+        throw Exception(
+          'Account was created, but automatic login failed.',
+        );
+      }
+
+      if (!mounted) return;
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => const DashboardScreen(),
+        ),
+            (route) => false,
+      );
+
+      debugPrint('======================================');
+      debugPrint('OWNER AUTO LOGIN SUCCESS');
+      debugPrint(
+        'StaffProvider isLoggedIn: ${staffProvider.isLoggedIn}',
+      );
+      debugPrint(
+        'Logged-in Staff: ${staffProvider.loggedInStaff?.name}',
+      );
+      debugPrint(
+        'Role: ${staffProvider.loggedInStaff?.role}',
+      );
+      debugPrint('======================================');
+
+      debugPrint('======================================');
+      debugPrint('OWNER CREATE ACCOUNT LOGIN SUCCESS');
+      debugPrint('StaffProvider isLoggedIn: '
+          '${staffProvider.isLoggedIn}');
+      debugPrint('======================================');
+
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(
+        'Account created successfully.',
+      );
+
+      // =========================================================
+      // DO NOT Navigator.pop()
+      //
+      // AppStartScreen is already listening to StaffProvider.
+      // Once isLoggedIn becomes true, it automatically shows
+      // DashboardScreen.
+      // =========================================================
+
+    } catch (e) {
+      debugPrint(
+        'Create Owner Account error: $e',
+      );
+
+      if (!mounted) {
+        return;
+      }
+
+      _showMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+        isError: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  // =========================================================
+  // RESEND OTP
+  // =========================================================
+
+  Future<void> _resendOtp() async {
+    if (_loading) return;
+
+    final phone =
+    _cleanPhone();
 
     if (!_isValidPhone(phone)) {
       _showMessage(
@@ -474,49 +667,88 @@ class _CreateAccountScreenState
       return;
     }
 
-    FocusScope.of(context).unfocus();
-
     setState(() {
       _loading = true;
+      _otpVerified = false;
+      _registrationAccessToken =
+      null;
     });
 
     try {
-      final result =
-      await StaffAccountService.instance
-          .createOwnerAccount(
-        name: _nameController.text.trim(),
-        shopName:
-        _shopNameController.text.trim(),
-        username:
-        _usernameController.text.trim(),
-        password: password,
-        phoneNumber: '+91$phone',
-      );
+      final response =
+      await OTPWidget.sendOTP({
+        'identifier': '91$phone',
+      });
+
+      final data =
+          response ??
+              <String, dynamic>{};
+
+      final type =
+          data['type']
+              ?.toString()
+              .toLowerCase() ??
+              '';
+
+      if (type != 'success') {
+        throw Exception(
+          data['message']?.toString() ??
+              'Resend OTP failed.',
+        );
+      }
+
+      String token =
+          data['access-token']
+              ?.toString()
+              .trim() ??
+              '';
+
+      if (token.isEmpty) {
+        token =
+            data['accessToken']
+                ?.toString()
+                .trim() ??
+                '';
+      }
+
+      if (token.isNotEmpty) {
+        await _verifyAccessTokenWithBackend(
+          token,
+        );
+        return;
+      }
+
+      final newReqId =
+          data['message']
+              ?.toString()
+              .trim() ??
+              '';
+
+      if (newReqId.isEmpty) {
+        throw Exception(
+          'MSG91 ne new reqId return nahi kiya.',
+        );
+      }
 
       if (!mounted) return;
+
+      setState(() {
+        _reqId = newReqId;
+        _otpSent = true;
+        _otpVerified = false;
+        _registrationAccessToken =
+        null;
+        _otpController.clear();
+      });
 
       _showMessage(
-        'Account created successfully.',
+        'OTP resent successfully.',
       );
-
-      await Future.delayed(
-        const Duration(milliseconds: 700),
-      );
-
-      if (!mounted) return;
-
-      // Account creation ke baad Login screen par
-      // wapas bhej do.
-      Navigator.pop(context, result);
     } catch (e) {
-      debugPrint(
-        'Create Owner Account error: $e',
-      );
-
       if (!mounted) return;
 
       _showMessage(
-        'Account creation failed: $e',
+        'Resend OTP failed: $e',
         isError: true,
       );
     } finally {
@@ -544,13 +776,17 @@ class _CreateAccountScreenState
         SnackBar(
           content: Text(message),
           backgroundColor:
-          isError ? Colors.red : null,
+          isError
+              ? Colors.red
+              : null,
+          behavior:
+          SnackBarBehavior.floating,
         ),
       );
   }
 
   // =========================================================
-  // INPUT DECORATION
+  // INPUT
   // =========================================================
 
   InputDecoration _inputDecoration({
@@ -562,20 +798,32 @@ class _CreateAccountScreenState
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      prefixIcon: Icon(icon),
-      suffixIcon: suffixIcon,
-      border: OutlineInputBorder(
+      prefixIcon:
+      Icon(icon),
+      suffixIcon:
+      suffixIcon,
+      border:
+      OutlineInputBorder(
         borderRadius:
-        BorderRadius.circular(12),
+        BorderRadius.circular(
+          12,
+        ),
       ),
-      enabledBorder: OutlineInputBorder(
+      enabledBorder:
+      OutlineInputBorder(
         borderRadius:
-        BorderRadius.circular(12),
+        BorderRadius.circular(
+          12,
+        ),
       ),
-      focusedBorder: OutlineInputBorder(
+      focusedBorder:
+      OutlineInputBorder(
         borderRadius:
-        BorderRadius.circular(12),
-        borderSide: BorderSide(
+        BorderRadius.circular(
+          12,
+        ),
+        borderSide:
+        BorderSide(
           color:
           Theme.of(context)
               .colorScheme
@@ -587,7 +835,7 @@ class _CreateAccountScreenState
   }
 
   // =========================================================
-  // SECTION TITLE
+  // SECTION
   // =========================================================
 
   Widget _sectionTitle(
@@ -600,13 +848,16 @@ class _CreateAccountScreenState
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style:
+          const TextStyle(
             fontSize: 20,
             fontWeight:
             FontWeight.bold,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(
+          height: 4,
+        ),
         Text(
           subtitle,
           style: TextStyle(
@@ -624,13 +875,16 @@ class _CreateAccountScreenState
   // =========================================================
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+      BuildContext context,
+      ) {
     final theme =
     Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
+        title:
+        const Text(
           'Create Account',
         ),
         centerTitle: true,
@@ -644,17 +898,16 @@ class _CreateAccountScreenState
           child:
           SingleChildScrollView(
             padding:
-            const EdgeInsets.all(24),
+            const EdgeInsets.all(
+              24,
+            ),
             child: Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment:
-                CrossAxisAlignment.start,
+                CrossAxisAlignment
+                    .start,
                 children: [
-                  // =================================================
-                  // HEADER
-                  // =================================================
-
                   Center(
                     child: Column(
                       children: [
@@ -705,7 +958,8 @@ class _CreateAccountScreenState
                           textAlign:
                           TextAlign
                               .center,
-                          style: TextStyle(
+                          style:
+                          TextStyle(
                             color: Colors
                                 .grey
                                 .shade600,
@@ -718,10 +972,6 @@ class _CreateAccountScreenState
                   const SizedBox(
                     height: 32,
                   ),
-
-                  // =================================================
-                  // MOBILE VERIFICATION
-                  // =================================================
 
                   _sectionTitle(
                     'Mobile Verification',
@@ -776,8 +1026,11 @@ class _CreateAccountScreenState
                           _loading ||
                               _otpVerified
                               ? null
-                              : _sendOtp,
-                          child: Text(
+                              : (_otpSent
+                              ? _resendOtp
+                              : _sendOtp),
+                          child:
+                          Text(
                             _otpSent
                                 ? 'Resend'
                                 : 'Send OTP',
@@ -814,7 +1067,8 @@ class _CreateAccountScreenState
                               'Enter OTP',
                               hint:
                               '4 digit OTP',
-                              icon: Icons
+                              icon:
+                              Icons
                                   .lock_outline,
                             ).copyWith(
                               counterText:
@@ -863,7 +1117,8 @@ class _CreateAccountScreenState
                             .circular(
                           10,
                         ),
-                        color: Colors.green
+                        color: Colors
+                            .green
                             .withValues(
                           alpha: 0.10,
                         ),
@@ -874,21 +1129,24 @@ class _CreateAccountScreenState
                           Icon(
                             Icons
                                 .check_circle,
-                            color: Colors
-                                .green,
+                            color:
+                            Colors.green,
                           ),
                           SizedBox(
                             width: 8,
                           ),
-                          Text(
-                            'Mobile number verified',
-                            style:
-                            TextStyle(
-                              color: Colors
-                                  .green,
-                              fontWeight:
-                              FontWeight
-                                  .w600,
+                          Expanded(
+                            child: Text(
+                              'Mobile number verified and available for registration',
+                              style:
+                              TextStyle(
+                                color:
+                                Colors
+                                    .green,
+                                fontWeight:
+                                FontWeight
+                                    .w600,
+                              ),
                             ),
                           ),
                         ],
@@ -898,10 +1156,6 @@ class _CreateAccountScreenState
                   const SizedBox(
                     height: 32,
                   ),
-
-                  // =================================================
-                  // OWNER DETAILS
-                  // =================================================
 
                   _sectionTitle(
                     'Owner Details',
@@ -915,7 +1169,8 @@ class _CreateAccountScreenState
                   TextFormField(
                     controller:
                     _nameController,
-                    enabled: !_loading,
+                    enabled:
+                    !_loading,
                     decoration:
                     _inputDecoration(
                       label:
@@ -945,15 +1200,16 @@ class _CreateAccountScreenState
                   TextFormField(
                     controller:
                     _shopNameController,
-                    enabled: !_loading,
+                    enabled:
+                    !_loading,
                     decoration:
                     _inputDecoration(
                       label:
                       'Shop Name',
                       hint:
                       'Enter your shop name',
-                      icon: Icons
-                          .store_outlined,
+                      icon:
+                      Icons.store_outlined,
                     ),
                     validator:
                         (value) {
@@ -972,10 +1228,6 @@ class _CreateAccountScreenState
                     height: 32,
                   ),
 
-                  // =================================================
-                  // LOGIN DETAILS
-                  // =================================================
-
                   _sectionTitle(
                     'Login Details',
                     'Create your POS username and password',
@@ -988,7 +1240,8 @@ class _CreateAccountScreenState
                   TextFormField(
                     controller:
                     _usernameController,
-                    enabled: !_loading,
+                    enabled:
+                    !_loading,
                     decoration:
                     _inputDecoration(
                       label:
@@ -1034,7 +1287,8 @@ class _CreateAccountScreenState
                   TextFormField(
                     controller:
                     _passwordController,
-                    enabled: !_loading,
+                    enabled:
+                    !_loading,
                     obscureText:
                     _obscurePassword,
                     decoration:
@@ -1043,8 +1297,8 @@ class _CreateAccountScreenState
                       'Password',
                       hint:
                       'Create password',
-                      icon: Icons
-                          .lock_outline,
+                      icon:
+                      Icons.lock_outline,
                       suffixIcon:
                       IconButton(
                         icon: Icon(
@@ -1087,7 +1341,8 @@ class _CreateAccountScreenState
                   TextFormField(
                     controller:
                     _confirmPasswordController,
-                    enabled: !_loading,
+                    enabled:
+                    !_loading,
                     obscureText:
                     _obscureConfirmPassword,
                     decoration:
@@ -1138,10 +1393,6 @@ class _CreateAccountScreenState
                     height: 28,
                   ),
 
-                  // =================================================
-                  // CREATE ACCOUNT
-                  // =================================================
-
                   SizedBox(
                     width:
                     double.infinity,
@@ -1152,23 +1403,25 @@ class _CreateAccountScreenState
                       _loading
                           ? null
                           : _createAccount,
-                      icon: _loading
+                      icon:
+                      _loading
                           ? const SizedBox(
                         width: 20,
                         height: 20,
                         child:
                         CircularProgressIndicator(
-                          strokeWidth: 2,
+                          strokeWidth:
+                          2,
                           color:
-                          Colors
-                              .white,
+                          Colors.white,
                         ),
                       )
                           : const Icon(
                         Icons
                             .person_add_alt_1,
                       ),
-                      label: Text(
+                      label:
+                      Text(
                         _loading
                             ? 'Please wait...'
                             : 'Create Account',
@@ -1176,8 +1429,7 @@ class _CreateAccountScreenState
                         const TextStyle(
                           fontSize: 16,
                           fontWeight:
-                          FontWeight
-                              .w600,
+                          FontWeight.w600,
                         ),
                       ),
                     ),

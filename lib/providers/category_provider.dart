@@ -6,6 +6,7 @@ import '../models/category.dart';
 import '../repositories/category_repository.dart';
 import '../services/category_brand_cloud_sync_service.dart';
 import '../services/cloud_master_service.dart';
+import '../services/master_data_cloud_sync_service.dart';
 
 class CategoryProvider extends ChangeNotifier {
   final CategoryRepository _repository =
@@ -159,8 +160,25 @@ class CategoryProvider extends ChangeNotifier {
     final result =
     await _syncService.syncAll();
 
+    final masterDataResult =
+        await MasterDataCloudSyncService.instance.syncAll();
+
     await loadCategories();
 
-    return result;
+    return CategoryBrandCloudSyncResult(
+      categoriesUploaded: result.categoriesUploaded,
+      brandsUploaded: result.brandsUploaded,
+      categoriesDownloaded: result.categoriesDownloaded,
+      brandsDownloaded: result.brandsDownloaded,
+      uploadFailed: result.uploadFailed,
+      downloadFailed: result.downloadFailed,
+      masterDataUploaded: masterDataResult.uploaded,
+      masterDataDownloaded: masterDataResult.downloaded,
+      masterDataFailed: masterDataResult.failed,
+      errors: [
+        ...result.errors,
+        ...masterDataResult.errors,
+      ],
+    );
   }
 }

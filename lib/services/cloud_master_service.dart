@@ -27,6 +27,17 @@ class CloudMasterService {
   static const String _projectId =
       'lucknowi-fashion-pos';
 
+  static const Set<String> _syncableMasterCollections = {
+    'colors',
+    'sizes',
+    'suppliers',
+    'customers',
+    'sales',
+    'purchases',
+    'sales_returns',
+    'purchase_returns',
+  };
+
   bool get _isWindows =>
       !kIsWeb && Platform.isWindows;
 
@@ -250,6 +261,73 @@ class CloudMasterService {
         .collection('brands')
         .doc(localId.toString())
         .delete();
+  }
+
+  // Generic shop-scoped records used by master-data sync.
+  Future<void> saveMasterRecord({
+    required String collection,
+    required String cloudId,
+    required Map<String, dynamic> data,
+  }) async {
+    _validateMasterCollection(collection);
+    final shopId = await _requireShopId();
+    final path = 'shops/$shopId/$collection/$cloudId';
+
+    if (_isWindows) {
+      await _windowsSetDocument(path: path, data: data);
+      return;
+    }
+
+    await _firestore
+        .collection('shops')
+        .doc(shopId)
+        .collection(collection)
+        .doc(cloudId)
+        .set(data, SetOptions(merge: true));
+  }
+
+  Future<List<Map<String, dynamic>>> getMasterRecords(
+    String collection,
+  ) async {
+    _validateMasterCollection(collection);
+    final shopId = await _requireShopId();
+    if (_isWindows) {
+      return _windowsListDocuments('shops/$shopId/$collection');
+    }
+
+    final snapshot = await _firestore
+        .collection('shops')
+        .doc(shopId)
+        .collection(collection)
+        .get();
+    return snapshot.docs
+        .map((doc) => {...doc.data(), 'cloudId': doc.id})
+        .toList();
+  }
+
+  Future<void> deleteMasterRecord({
+    required String collection,
+    required String cloudId,
+  }) async {
+    _validateMasterCollection(collection);
+    final shopId = await _requireShopId();
+    final path = 'shops/$shopId/$collection/$cloudId';
+    if (_isWindows) {
+      await _windowsDeleteDocument(path);
+      return;
+    }
+    await _firestore
+        .collection('shops')
+        .doc(shopId)
+        .collection(collection)
+        .doc(cloudId)
+        .delete();
+  }
+
+  void _validateMasterCollection(String collection) {
+    if (!_syncableMasterCollections.contains(collection)) {
+      throw ArgumentError.value(collection, 'collection');
+    }
   }
 
   // =========================================================

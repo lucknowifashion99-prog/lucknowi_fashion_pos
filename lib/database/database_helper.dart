@@ -12,9 +12,9 @@ class DatabaseHelper {
 
   static Database? _database;
 
-// =========================================================
-// DATABASE GETTER
-// =========================================================
+  // =========================================================
+  // DATABASE GETTER
+  // =========================================================
 
   Future<Database> get database async {
     if (_database != null) {
@@ -25,17 +25,17 @@ class DatabaseHelper {
     return _database!;
   }
 
-// =========================================================
-// RESET DATABASE INSTANCE
-// =========================================================
+  // =========================================================
+  // RESET DATABASE INSTANCE
+  // =========================================================
 
   static void resetDatabaseInstance() {
     _database = null;
   }
 
-// =========================================================
-// INIT DATABASE
-// =========================================================
+  // =========================================================
+  // INIT DATABASE
+  // =========================================================
 
   Future<Database> _initDatabase() async {
     final appDirectory =
@@ -66,11 +66,11 @@ class DatabaseHelper {
     return await openDatabase(
       path,
 
-// =====================================================
-// DATABASE VERSION
-// =====================================================
+      // =====================================================
+      // DATABASE VERSION
+      // =====================================================
 
-      version: 23,
+      version: 28,
 
       onConfigure: _onConfigure,
       onCreate: _onCreate,
@@ -78,9 +78,9 @@ class DatabaseHelper {
     );
   }
 
-// =========================================================
-// CONFIGURE
-// =========================================================
+  // =========================================================
+  // CONFIGURE
+  // =========================================================
 
   Future<void> _onConfigure(
       Database db,
@@ -90,9 +90,9 @@ class DatabaseHelper {
     );
   }
 
-// =========================================================
-// CREATE DATABASE
-// =========================================================
+  // =========================================================
+  // CREATE DATABASE
+  // =========================================================
 
   Future<void> _onCreate(
       Database db,
@@ -124,9 +124,9 @@ class DatabaseHelper {
     await _createPurchaseReturnItemsTable(db);
   }
 
-// =========================================================
-// DATABASE UPGRADE
-// =========================================================
+  // =========================================================
+  // DATABASE UPGRADE
+  // =========================================================
 
   Future<void> _onUpgrade(
       Database db,
@@ -137,38 +137,38 @@ class DatabaseHelper {
       'DATABASE MIGRATION: $oldVersion -> $newVersion',
     );
 
-// =======================================================
-// IMPORTANT
-// =======================================================
+    // =======================================================
+    // IMPORTANT
+    // =======================================================
 
     await db.execute(
       'PRAGMA defer_foreign_keys = ON',
     );
 
-// =======================================================
-// VERSION 5
-// SALES
-// =======================================================
+    // =======================================================
+    // VERSION 5
+    // SALES
+    // =======================================================
 
     if (oldVersion < 5) {
       await _createSalesTable(db);
       await _createSaleItemsTable(db);
     }
 
-// =======================================================
-// VERSION 6
-// PURCHASE
-// =======================================================
+    // =======================================================
+    // VERSION 6
+    // PURCHASE
+    // =======================================================
 
     if (oldVersion < 6) {
       await _createPurchasesTable(db);
       await _createPurchaseItemsTable(db);
     }
 
-// =======================================================
-// VERSION 7
-// STAFF-WISE SALES
-// =======================================================
+    // =======================================================
+    // VERSION 7
+    // STAFF-WISE SALES
+    // =======================================================
 
     if (oldVersion < 7) {
       final columns = await db.rawQuery(
@@ -188,10 +188,10 @@ class DatabaseHelper {
       }
     }
 
-// =======================================================
-// VERSION 8
-// ENSURE STAFF ID EXISTS
-// =======================================================
+    // =======================================================
+    // VERSION 8
+    // ENSURE STAFF ID EXISTS
+    // =======================================================
 
     if (oldVersion < 8) {
       final columns = await db.rawQuery(
@@ -211,30 +211,30 @@ class DatabaseHelper {
       }
     }
 
-// =======================================================
-// VERSION 9
-// SALES RETURNS
-// =======================================================
+    // =======================================================
+    // VERSION 9
+    // SALES RETURNS
+    // =======================================================
 
     if (oldVersion < 9) {
       await _createSalesReturnsTable(db);
       await _createSalesReturnItemsTable(db);
     }
 
-// =======================================================
-// VERSION 10
-// PURCHASE RETURNS
-// =======================================================
+    // =======================================================
+    // VERSION 10
+    // PURCHASE RETURNS
+    // =======================================================
 
     if (oldVersion < 10) {
       await _createPurchaseReturnsTable(db);
       await _createPurchaseReturnItemsTable(db);
     }
 
-// =======================================================
-// VERSION 11
-// FIREBASE STAFF AUTH
-// =======================================================
+    // =======================================================
+    // VERSION 11
+    // FIREBASE STAFF AUTH
+    // =======================================================
 
     if (oldVersion < 11) {
       final columns = await db.rawQuery(
@@ -268,10 +268,10 @@ class DatabaseHelper {
       }
     }
 
-// =======================================================
-// VERSION 12
-// FIREBASE CLOUD IDs
-// =======================================================
+    // =======================================================
+    // VERSION 12
+    // FIREBASE CLOUD IDs
+    // =======================================================
 
     if (oldVersion < 12) {
       final categoryColumns = await db.rawQuery(
@@ -347,10 +347,10 @@ class DatabaseHelper {
       }
     }
 
-// =======================================================
-// VERSION 13
-// PRODUCT SHOP ISOLATION
-// =======================================================
+    // =======================================================
+    // VERSION 13
+    // PRODUCT SHOP ISOLATION
+    // =======================================================
 
     if (oldVersion < 13) {
       final productColumns = await db.rawQuery(
@@ -390,10 +390,10 @@ class DatabaseHelper {
       }
     }
 
-// =======================================================
-// VERSION 14
-// CUSTOMER SHOP ISOLATION
-// =======================================================
+    // =======================================================
+    // VERSION 14
+    // CUSTOMER SHOP ISOLATION
+    // =======================================================
 
     if (oldVersion < 14) {
       final customerColumns = await db.rawQuery(
@@ -415,10 +415,10 @@ class DatabaseHelper {
       }
     }
 
-// =======================================================
-// VERSION 15
-// SUPPLIER SHOP ISOLATION
-// =======================================================
+    // =======================================================
+    // VERSION 15
+    // SUPPLIER SHOP ISOLATION
+    // =======================================================
 
     if (oldVersion < 15) {
       final supplierColumns = await db.rawQuery(
@@ -440,55 +440,55 @@ class DatabaseHelper {
       }
     }
 
-// =======================================================
-// VERSION 16
-// CATEGORY SHOP ISOLATION
-// =======================================================
+    // =======================================================
+    // VERSION 16
+    // CATEGORY SHOP ISOLATION
+    // =======================================================
 
     if (oldVersion < 16) {
       await _rebuildCategoriesTable(db);
     }
 
-// =======================================================
-// VERSION 17
-// BRAND SHOP ISOLATION
-// =======================================================
+    // =======================================================
+    // VERSION 17
+    // BRAND SHOP ISOLATION
+    // =======================================================
 
     if (oldVersion < 17) {
       await _rebuildBrandsTable(db);
     }
 
-// =======================================================
-// VERSION 18
-// COLOR SHOP ISOLATION
-// =======================================================
+    // =======================================================
+    // VERSION 18
+    // COLOR SHOP ISOLATION
+    // =======================================================
 
     if (oldVersion < 18) {
       await _rebuildColorsTable(db);
     }
 
-// =======================================================
-// VERSION 19
-// SIZE SHOP ISOLATION
-// =======================================================
+    // =======================================================
+    // VERSION 19
+    // SIZE SHOP ISOLATION
+    // =======================================================
 
     if (oldVersion < 19) {
       await _rebuildSizesTable(db);
     }
 
-// =======================================================
-// VERSION 20
-// STAFF SHOP ISOLATION
-// =======================================================
+    // =======================================================
+    // VERSION 20
+    // STAFF SHOP ISOLATION
+    // =======================================================
 
     if (oldVersion < 20) {
       await _rebuildStaffTable(db);
     }
 
-// =======================================================
-// VERSION 21
-// MIGRATION REPAIR / VALIDATION
-// =======================================================
+    // =======================================================
+    // VERSION 21
+    // MIGRATION REPAIR / VALIDATION
+    // =======================================================
 
     if (oldVersion < 21) {
       print(
@@ -496,10 +496,10 @@ class DatabaseHelper {
       );
     }
 
-// =======================================================
-// VERSION 22
-// TRANSACTION SHOP ISOLATION
-// =======================================================
+    // =======================================================
+    // VERSION 22
+    // TRANSACTION SHOP ISOLATION
+    // =======================================================
 
     if (oldVersion < 22) {
       print(
@@ -514,9 +514,9 @@ class DatabaseHelper {
     }
 
     // =======================================================
-// VERSION 23
-// STAFF PERMISSIONS
-// =======================================================
+    // VERSION 23
+    // STAFF PERMISSIONS
+    // =======================================================
 
     if (oldVersion < 23) {
       print(
@@ -530,9 +530,208 @@ class DatabaseHelper {
       );
     }
 
+    // =======================================================
+    // VERSION 24
+    // PRODUCT DETAIL FIELDS
+    // =======================================================
+
+    if (oldVersion < 24) {
+      print(
+        'DATABASE VERSION 24: Adding product detail columns',
+      );
+
+      final productColumns = await db.rawQuery(
+        'PRAGMA table_info(products)',
+      );
+
+      final existingColumns = productColumns
+          .map(
+            (column) =>
+            column['name']?.toString(),
+      )
+          .whereType<String>()
+          .toSet();
+
+      if (!existingColumns.contains('department')) {
+        await db.execute('''
+          ALTER TABLE products
+          ADD COLUMN department TEXT
+        ''');
+
+        print(
+          'DATABASE V24: Added department',
+        );
+      }
+
+      if (!existingColumns.contains('hsn')) {
+        await db.execute('''
+          ALTER TABLE products
+          ADD COLUMN hsn TEXT
+        ''');
+
+        print(
+          'DATABASE V24: Added hsn',
+        );
+      }
+
+      if (!existingColumns.contains('gst')) {
+        await db.execute('''
+          ALTER TABLE products
+          ADD COLUMN gst REAL NOT NULL DEFAULT 0
+        ''');
+
+        print(
+          'DATABASE V24: Added gst',
+        );
+      }
+
+      if (!existingColumns.contains('description')) {
+        await db.execute('''
+          ALTER TABLE products
+          ADD COLUMN description TEXT
+        ''');
+
+        print(
+          'DATABASE V24: Added description',
+        );
+      }
+
+      if (!existingColumns.contains('updatedAt')) {
+        await db.execute('''
+          ALTER TABLE products
+          ADD COLUMN updatedAt TEXT
+        ''');
+
+        print(
+          'DATABASE V24: Added updatedAt',
+        );
+      }
+
+      print(
+        'DATABASE VERSION 24: Product detail migration complete',
+      );
+    }
+
+    // =======================================================
+// VERSION 25
+// PRODUCT VARIANT DETAIL COLUMNS
 // =======================================================
-// FOREIGN KEY CHECK
+
+    if (oldVersion < 25) {
+      print(
+        'DATABASE VERSION 25: Adding product variant detail columns',
+      );
+
+      final variantColumns = await db.rawQuery(
+        'PRAGMA table_info(product_variants)',
+      );
+
+      final existingColumns = variantColumns
+          .map(
+            (column) => column['name']?.toString(),
+      )
+          .whereType<String>()
+          .toSet();
+
+      if (!existingColumns.contains('image')) {
+        await db.execute('''
+      ALTER TABLE product_variants
+      ADD COLUMN image TEXT
+    ''');
+
+        print(
+          'DATABASE V25: Added image',
+        );
+      }
+
+      if (!existingColumns.contains('isActive')) {
+        await db.execute('''
+      ALTER TABLE product_variants
+      ADD COLUMN isActive INTEGER NOT NULL DEFAULT 1
+    ''');
+
+        print(
+          'DATABASE V25: Added isActive',
+        );
+      }
+
+      print(
+        'DATABASE VERSION 25: Product variant migration complete',
+      );
+    }
+
+    // =======================================================
+// VERSION 26
+// PRODUCT VARIANT CREATED AT
 // =======================================================
+
+    if (oldVersion < 26) {
+      print(
+        'DATABASE VERSION 26: Checking product_variants.createdAt',
+      );
+
+      final variantColumns = await db.rawQuery(
+        'PRAGMA table_info(product_variants)',
+      );
+
+      final hasCreatedAt = variantColumns.any(
+            (column) =>
+        column['name']?.toString() == 'createdAt',
+      );
+
+      if (!hasCreatedAt) {
+        await db.execute('''
+      ALTER TABLE product_variants
+      ADD COLUMN createdAt TEXT
+    ''');
+
+        print(
+          'DATABASE V26: Added createdAt to product_variants',
+        );
+      } else {
+        print(
+          'DATABASE V26: product_variants.createdAt already exists',
+        );
+      }
+
+      print(
+        'DATABASE VERSION 26: Product variant createdAt migration complete',
+      );
+    }
+
+    if (oldVersion < 27) {
+      for (final table in [
+        'colors',
+        'sizes',
+        'suppliers',
+        'customers',
+      ]) {
+        final columns = await db.rawQuery(
+          'PRAGMA table_info($table)',
+        );
+        if (!columns.any((column) => column['name'] == 'cloudId')) {
+          await db.execute('ALTER TABLE $table ADD COLUMN cloudId TEXT');
+        }
+      }
+    }
+
+    if (oldVersion < 28) {
+      for (final table in [
+        'sales',
+        'purchases',
+        'sales_returns',
+        'purchase_returns',
+      ]) {
+        final columns = await db.rawQuery('PRAGMA table_info($table)');
+        if (!columns.any((column) => column['name'] == 'cloudId')) {
+          await db.execute('ALTER TABLE $table ADD COLUMN cloudId TEXT');
+        }
+      }
+    }
+
+    // =======================================================
+    // FOREIGN KEY CHECK
+    // =======================================================
 
     final foreignKeyErrors =
     await db.rawQuery(
@@ -555,9 +754,9 @@ class DatabaseHelper {
       }
     }
 
-// =======================================================
-// RESET DEFERRED FK BOOKKEEPING
-// =======================================================
+    // =======================================================
+    // RESET DEFERRED FK BOOKKEEPING
+    // =======================================================
 
     await db.execute(
       'PRAGMA defer_foreign_keys = OFF',
@@ -568,10 +767,10 @@ class DatabaseHelper {
     );
   }
 
-// =========================================================
-// VERSION 22
-// ADD SHOP ID TO TRANSACTION TABLES
-// =========================================================
+  // =========================================================
+  // VERSION 22
+  // ADD SHOP ID TO TRANSACTION TABLES
+  // =========================================================
 
   Future<void> _addShopIdToTransactionTables(
       Database db,
@@ -615,9 +814,9 @@ class DatabaseHelper {
     }
   }
 
-// =========================================================
-// REBUILD CATEGORIES
-// =========================================================
+  // =========================================================
+  // REBUILD CATEGORIES
+  // =========================================================
 
   Future<void> _rebuildCategoriesTable(
       Database db,
@@ -677,9 +876,9 @@ class DatabaseHelper {
     );
   }
 
-// =========================================================
-// REBUILD BRANDS
-// =========================================================
+  // =========================================================
+  // REBUILD BRANDS
+  // =========================================================
 
   Future<void> _rebuildBrandsTable(
       Database db,
@@ -736,9 +935,9 @@ class DatabaseHelper {
     );
   }
 
-// =========================================================
-// REBUILD COLORS
-// =========================================================
+  // =========================================================
+  // REBUILD COLORS
+  // =========================================================
 
   Future<void> _rebuildColorsTable(
       Database db,
@@ -795,9 +994,9 @@ class DatabaseHelper {
     );
   }
 
-// =========================================================
-// REBUILD SIZES
-// =========================================================
+  // =========================================================
+  // REBUILD SIZES
+  // =========================================================
 
   Future<void> _rebuildSizesTable(
       Database db,
@@ -851,9 +1050,9 @@ class DatabaseHelper {
     );
   }
 
-// =========================================================
-// REBUILD STAFF
-// =========================================================
+  // =========================================================
+  // REBUILD STAFF
+  // =========================================================
 
   Future<void> _rebuildStaffTable(
       Database db,
@@ -924,6 +1123,7 @@ class DatabaseHelper {
       'Staff migration complete',
     );
   }
+
   // =========================================================
   // CREATE CATEGORIES TABLE
   // =========================================================
@@ -986,7 +1186,8 @@ class DatabaseHelper {
         shopId TEXT,
         name TEXT NOT NULL,
         code TEXT,
-        createdAt TEXT NOT NULL
+        createdAt TEXT NOT NULL,
+        cloudId TEXT
       )
     ''');
 
@@ -1009,7 +1210,8 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         shopId TEXT,
         name TEXT NOT NULL,
-        createdAt TEXT NOT NULL
+        createdAt TEXT NOT NULL,
+        cloudId TEXT
       )
     ''');
 
@@ -1037,7 +1239,8 @@ class DatabaseHelper {
         address TEXT,
         gstNumber TEXT,
         openingBalance REAL NOT NULL DEFAULT 0,
-        createdAt TEXT NOT NULL
+        createdAt TEXT NOT NULL,
+        cloudId TEXT
       )
     ''');
   }
@@ -1058,7 +1261,8 @@ class DatabaseHelper {
         email TEXT,
         address TEXT,
         openingBalance REAL NOT NULL DEFAULT 0,
-        createdAt TEXT NOT NULL
+        createdAt TEXT NOT NULL,
+        cloudId TEXT
       )
     ''');
   }
@@ -1102,15 +1306,35 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS products(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+
         shopId TEXT,
+
         name TEXT NOT NULL,
+
         categoryId INTEGER,
+
         brandId INTEGER,
+
+        department TEXT,
+
+        hsn TEXT,
+
+        gst REAL NOT NULL DEFAULT 0,
+
+        description TEXT,
+
         purchasePrice REAL NOT NULL DEFAULT 0,
+
         sellingPrice REAL NOT NULL DEFAULT 0,
+
         stock INTEGER NOT NULL DEFAULT 0,
+
         barcode TEXT,
+
         createdAt TEXT NOT NULL,
+
+        updatedAt TEXT,
+
         cloudId TEXT,
 
         FOREIGN KEY(categoryId)
@@ -1143,9 +1367,10 @@ class DatabaseHelper {
         purchasePrice REAL NOT NULL DEFAULT 0,
         sellingPrice REAL NOT NULL DEFAULT 0,
         stock INTEGER NOT NULL DEFAULT 0,
+        image TEXT,
+        isActive INTEGER NOT NULL DEFAULT 1,
         createdAt TEXT NOT NULL,
         cloudId TEXT,
-
         FOREIGN KEY(productId)
           REFERENCES products(id)
           ON DELETE CASCADE
@@ -1188,6 +1413,7 @@ class DatabaseHelper {
         paymentMethod TEXT NOT NULL,
         paymentStatus TEXT NOT NULL,
         createdAt TEXT NOT NULL,
+        cloudId TEXT,
 
         FOREIGN KEY(customerId)
           REFERENCES customers(id)
@@ -1279,6 +1505,7 @@ class DatabaseHelper {
         refundMethod TEXT NOT NULL,
         reason TEXT,
         createdAt TEXT NOT NULL,
+        cloudId TEXT,
 
         FOREIGN KEY(saleId)
           REFERENCES sales(id)
@@ -1379,6 +1606,7 @@ class DatabaseHelper {
         paymentMethod TEXT NOT NULL,
         paymentStatus TEXT NOT NULL,
         createdAt TEXT NOT NULL,
+        cloudId TEXT,
 
         FOREIGN KEY(supplierId)
           REFERENCES suppliers(id)
@@ -1465,6 +1693,7 @@ class DatabaseHelper {
         refundMethod TEXT NOT NULL,
         reason TEXT,
         createdAt TEXT NOT NULL,
+        cloudId TEXT,
 
         FOREIGN KEY(purchaseId)
           REFERENCES purchases(id)
@@ -1510,6 +1739,7 @@ class DatabaseHelper {
         barcode TEXT,
         quantity INTEGER NOT NULL DEFAULT 1,
         purchasePrice REAL NOT NULL DEFAULT 0,
+        sellingPrice REAL NOT NULL DEFAULT 0,
         gst REAL NOT NULL DEFAULT 0,
         discount REAL NOT NULL DEFAULT 0,
         total REAL NOT NULL DEFAULT 0,
@@ -1540,44 +1770,45 @@ class DatabaseHelper {
       ON purchase_return_items(returnId)
     ''');
   }
+
   // =========================================================
-// CREATE STAFF PERMISSIONS TABLE
-// =========================================================
+  // CREATE STAFF PERMISSIONS TABLE
+  // =========================================================
 
   Future<void> _createStaffPermissionsTable(
       Database db,
       ) async {
     await db.execute('''
-    CREATE TABLE IF NOT EXISTS staff_permissions(
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      shopId TEXT NOT NULL,
-      staffId INTEGER NOT NULL,
-      permission TEXT NOT NULL,
-      allowed INTEGER NOT NULL DEFAULT 0,
+      CREATE TABLE IF NOT EXISTS staff_permissions(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        shopId TEXT NOT NULL,
+        staffId INTEGER NOT NULL,
+        permission TEXT NOT NULL,
+        allowed INTEGER NOT NULL DEFAULT 0,
 
-      FOREIGN KEY(staffId)
-        REFERENCES staff(id)
-        ON DELETE CASCADE
-    )
-  ''');
-
-    await db.execute('''
-    CREATE UNIQUE INDEX IF NOT EXISTS
-    idx_staff_permissions_unique
-    ON staff_permissions(
-      shopId,
-      staffId,
-      permission
-    )
-  ''');
+        FOREIGN KEY(staffId)
+          REFERENCES staff(id)
+          ON DELETE CASCADE
+      )
+    ''');
 
     await db.execute('''
-    CREATE INDEX IF NOT EXISTS
-    idx_staff_permissions_shop_staff
-    ON staff_permissions(
-      shopId,
-      staffId
-    )
-  ''');
+      CREATE UNIQUE INDEX IF NOT EXISTS
+      idx_staff_permissions_unique
+      ON staff_permissions(
+        shopId,
+        staffId,
+        permission
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS
+      idx_staff_permissions_shop_staff
+      ON staff_permissions(
+        shopId,
+        staffId
+      )
+    ''');
   }
 }

@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import 'cloud_user_service.dart';
 import 'shop_context_service.dart';
@@ -47,8 +50,19 @@ class StaffAccountService {
       FirebaseAuth.instance;
 
   // =========================================================
+  // CLOUD FUNCTION URLS
+  // =========================================================
+
+  static const String _createOwnerUrl =
+      'https://asia-south1-lucknowi-fashion-pos.cloudfunctions.net/'
+      'createOwnerAccount';
+
+  static const String _updateStaffUrl =
+      'https://asia-south1-lucknowi-fashion-pos.cloudfunctions.net/'
+      'updateStaffAccount';
+
+  // =========================================================
   // CREATE STAFF ACCOUNT
-  // Existing Owner -> Staff/Admin
   // =========================================================
 
   Future<StaffAccountResult> createStaffAccount({
@@ -59,15 +73,22 @@ class StaffAccountService {
     String? phoneNumber,
   }) async {
     final cleanName = name.trim();
+
     final cleanUsername =
     username.trim().toLowerCase();
-    final cleanPassword = password.trim();
-    final cleanRole = role.trim();
-    final cleanPhone = phoneNumber?.trim();
 
-    // -------------------------------------------------------
+    final cleanPassword =
+    password.trim();
+
+    final cleanRole =
+    role.trim();
+
+    final cleanPhone =
+    phoneNumber?.trim();
+
+    // =======================================================
     // VALIDATION
-    // -------------------------------------------------------
+    // =======================================================
 
     if (cleanName.isEmpty) {
       throw ArgumentError(
@@ -75,18 +96,12 @@ class StaffAccountService {
       );
     }
 
-    if (cleanUsername.isEmpty) {
+    if (cleanUsername.isEmpty ||
+        !RegExp(
+          r'^[a-zA-Z0-9._-]{3,30}$',
+        ).hasMatch(cleanUsername)) {
       throw ArgumentError(
-        'Staff username cannot be empty.',
-      );
-    }
-
-    if (!RegExp(
-      r'^[a-zA-Z0-9._-]{3,30}$',
-    ).hasMatch(cleanUsername)) {
-      throw ArgumentError(
-        'Username can contain only letters, numbers, '
-            'dot, underscore and hyphen.',
+        'Invalid Staff username.',
       );
     }
 
@@ -102,58 +117,57 @@ class StaffAccountService {
       );
     }
 
-    if (cleanRole == 'Owner') {
+    if (cleanRole.toLowerCase() == 'owner') {
       throw ArgumentError(
         'Owner account cannot be created from Staff Management.',
       );
     }
 
-    // -------------------------------------------------------
-    // VERIFY CURRENT OWNER + SHOP
-    // -------------------------------------------------------
+    // =======================================================
+    // VERIFY CURRENT OWNER
+    // =======================================================
 
     final currentUser =
     await _cloudUser.loadCurrentUserData();
 
     if (currentUser == null) {
       throw Exception(
-        'Current owner session could not be verified. '
-            'Please login again.',
+        'Current owner session could not be verified. Please login again.',
       );
     }
 
     final currentRole =
         currentUser['role']
             ?.toString()
-            .trim() ??
+            .trim()
+            .toLowerCase() ??
             '';
 
-    if (currentRole != 'Owner') {
+    if (currentRole != 'owner') {
       throw Exception(
         'Only the Owner can create staff accounts.',
       );
     }
 
-    final cloudShopId =
+    final shopId =
         currentUser['shopId']
             ?.toString()
             .trim() ??
             '';
 
-    if (cloudShopId.isEmpty) {
+    if (shopId.isEmpty) {
       throw Exception(
         'Owner shop ID is missing. Please login again.',
       );
     }
 
     ShopContextService.instance.setShop(
-      cloudShopId,
+      shopId,
     );
 
-    // -------------------------------------------------------
-    // WINDOWS:
-    // REFRESH EXISTING OWNER SESSION
-    // -------------------------------------------------------
+    // =======================================================
+    // WINDOWS
+    // =======================================================
 
     if (!kIsWeb && Platform.isWindows) {
       final refreshed =
@@ -164,37 +178,24 @@ class StaffAccountService {
           'Firebase session expired. Please login again.',
         );
       }
-    }
 
-    // -------------------------------------------------------
-    // CREATE FIREBASE STAFF ACCOUNT
-    // -------------------------------------------------------
-
-    String staffUid;
-
-    if (!kIsWeb && Platform.isWindows) {
-      // =====================================================
-      // WINDOWS
-      // =====================================================
+      String staffUid;
 
       try {
-        final firebaseResult =
+        final result =
         await _windowsAuth.createAccount(
           username: cleanUsername,
           password: cleanPassword,
         );
 
-        final createdUid =
-        firebaseResult?.uid?.trim();
+        staffUid =
+            result?.uid?.trim() ?? '';
 
-        if (createdUid == null ||
-            createdUid.isEmpty) {
+        if (staffUid.isEmpty) {
           throw Exception(
             'Firebase did not return a staff UID.',
           );
         }
-
-        staffUid = createdUid;
       } catch (e) {
         final message =
         e.toString().toLowerCase();
@@ -203,91 +204,29 @@ class StaffAccountService {
             message.contains('email exists') ||
             message.contains('already exists')) {
           throw Exception(
-            'This Staff ID already exists. '
-                'Please use another username.',
+            'This Staff ID already exists. Please use another username.',
           );
         }
 
         rethrow;
       }
-    } else {
-      // =====================================================
-      // ANDROID / NATIVE FIREBASE
-      // =====================================================
 
-      try {
-        final credential =
-        await _firebaseAuth
-            .createUserWithEmailAndPassword(
-          email:
-          '${cleanUsername}@lucknowifashion.app',
-          password: cleanPassword,
-        );
+      final now =
+      DateTime.now().toIso8601String();
 
-        final uid =
-        credential.user?.uid.trim();
-
-        if (uid == null || uid.isEmpty) {
-          throw Exception(
-            'Firebase did not return a staff UID.',
-          );
-        }
-
-        staffUid = uid;
-
-        // Owner session remains the current Firebase
-        // session on Android only if this operation is
-        // performed from an authenticated Owner flow.
-        //
-        // Staff account creation through native Firebase
-        // switches FirebaseAuth.currentUser to the newly
-        // created staff. The application should restore
-        // Owner session after creating the staff account.
-        //
-        // This is handled by the caller/session layer.
-      } on FirebaseAuthException catch (e) {
-        if (e.code == 'email-already-in-use') {
-          throw Exception(
-            'This Staff ID already exists. '
-                'Please use another username.',
-          );
-        }
-
-        if (e.code == 'weak-password') {
-          throw Exception(
-            'Staff password must be at least 6 characters.',
-          );
-        }
-
-        rethrow;
-      }
-    }
-
-    // -------------------------------------------------------
-    // FIRESTORE STAFF USER PROFILE
-    // -------------------------------------------------------
-
-    final now =
-    DateTime.now().toIso8601String();
-
-    final cloudData =
-    <String, dynamic>{
-      'uid': staffUid,
-      'firebaseUid': staffUid,
-      'shopId': cloudShopId,
-      'name': cleanName,
-      'username': cleanUsername,
-      'phoneNumber': cleanPhone ?? '',
-      'role': cleanRole,
-      'isActive': true,
-      'createdAt': now,
-      'updatedAt': now,
-    };
-
-    if (!kIsWeb && Platform.isWindows) {
-      // -----------------------------------------------------
-      // WINDOWS FIRESTORE REST
-      // -----------------------------------------------------
+      final cloudData =
+      <String, dynamic>{
+        'uid': staffUid,
+        'firebaseUid': staffUid,
+        'shopId': shopId,
+        'name': cleanName,
+        'username': cleanUsername,
+        'phoneNumber': cleanPhone ?? '',
+        'role': cleanRole,
+        'isActive': true,
+        'createdAt': now,
+        'updatedAt': now,
+      };
 
       await _windowsFirestore.setDocument(
         path: 'users/$staffUid',
@@ -295,36 +234,490 @@ class StaffAccountService {
           cloudData,
         ),
       );
-    } else {
-      // -----------------------------------------------------
-      // ANDROID FIRESTORE
-      // -----------------------------------------------------
+
+      return StaffAccountResult(
+        uid: staffUid,
+        username: cleanUsername,
+        role: cleanRole,
+        phoneNumber: cleanPhone,
+        shopId: shopId,
+      );
+    }
+
+    // =======================================================
+    // ANDROID / IOS / WEB
+    //
+    // USE SECONDARY FIREBASE APP
+    //
+    // Owner session remains untouched.
+    // =======================================================
+
+    FirebaseApp? secondaryApp;
+
+    try {
+      const secondaryAppName =
+          'LucknowiFashionStaffCreator';
+
+      try {
+        secondaryApp =
+            Firebase.app(
+              secondaryAppName,
+            );
+      } catch (_) {
+        secondaryApp =
+        await Firebase.initializeApp(
+          name: secondaryAppName,
+          options:
+          Firebase.app().options,
+        );
+      }
+
+      final secondaryAuth =
+      FirebaseAuth.instanceFor(
+        app: secondaryApp,
+      );
+
+      UserCredential credential;
+
+      try {
+        credential =
+        await secondaryAuth
+            .createUserWithEmailAndPassword(
+          email:
+          '$cleanUsername@lucknowifashion.app',
+          password:
+          cleanPassword,
+        );
+      } on FirebaseAuthException catch (e) {
+        if (e.code ==
+            'email-already-in-use' ||
+            e.code ==
+                'account-exists-with-different-credential') {
+          throw Exception(
+            'This Staff ID already exists. Please use another username.',
+          );
+        }
+
+        if (e.code ==
+            'weak-password') {
+          throw Exception(
+            'Staff password must be at least 6 characters.',
+          );
+        }
+
+        rethrow;
+      }
+
+      final staffUid =
+          credential.user?.uid.trim() ??
+              '';
+
+      if (staffUid.isEmpty) {
+        throw Exception(
+          'Firebase did not return a staff UID.',
+        );
+      }
+
+      // =====================================================
+      // CREATE FIRESTORE USER DOCUMENT
+      // =====================================================
+
+      final now =
+      DateTime.now().toIso8601String();
+
+      final cloudData =
+      <String, dynamic>{
+        'uid': staffUid,
+        'firebaseUid': staffUid,
+        'shopId': shopId,
+        'name': cleanName,
+        'username': cleanUsername,
+        'phoneNumber': cleanPhone ?? '',
+        'role': cleanRole,
+        'isActive': true,
+        'createdAt': now,
+        'updatedAt': now,
+      };
 
       await _firestore
           .collection('users')
           .doc(staffUid)
           .set(
         cloudData,
-        SetOptions(merge: true),
+        SetOptions(
+          merge: true,
+        ),
+      );
+
+      // =====================================================
+      // SIGN OUT SECONDARY AUTH ONLY
+      // =====================================================
+
+      await secondaryAuth.signOut();
+
+      return StaffAccountResult(
+        uid: staffUid,
+        username: cleanUsername,
+        role: cleanRole,
+        phoneNumber: cleanPhone,
+        shopId: shopId,
+      );
+    } catch (e) {
+      try {
+        if (secondaryApp != null) {
+          await FirebaseAuth.instanceFor(
+            app: secondaryApp,
+          ).signOut();
+        }
+      } catch (_) {}
+
+      rethrow;
+    }
+  }
+
+  // =========================================================
+  // UPDATE STAFF ACCOUNT
+  //
+  // Updates:
+  // 1. Firebase Authentication email
+  // 2. Firestore Staff username/details
+  //
+  // Password remains unchanged.
+  //
+  // Owner Firebase session remains unchanged.
+  // =========================================================
+
+  Future<StaffAccountResult> updateStaffAccount({
+    required String staffUid,
+    required String name,
+    required String username,
+    required String role,
+    String? phoneNumber,
+    bool? isActive,
+  }) async {
+    final cleanStaffUid =
+    staffUid.trim();
+
+    final cleanName =
+    name.trim();
+
+    final cleanUsername =
+    username.trim().toLowerCase();
+
+    final cleanRole =
+    role.trim();
+
+    final cleanPhone =
+        phoneNumber?.trim() ?? '';
+
+    // =======================================================
+    // VALIDATION
+    // =======================================================
+
+    if (cleanStaffUid.isEmpty) {
+      throw ArgumentError(
+        'Staff Firebase UID cannot be empty.',
       );
     }
 
-    // -------------------------------------------------------
-    // RETURN
-    // -------------------------------------------------------
+    if (cleanName.isEmpty) {
+      throw ArgumentError(
+        'Staff name cannot be empty.',
+      );
+    }
+
+    if (!RegExp(
+      r'^[a-z0-9._-]{3,30}$',
+    ).hasMatch(cleanUsername)) {
+      throw ArgumentError(
+        'Staff ID must be 3-30 characters and can contain only lowercase letters, numbers, dot, underscore and hyphen.',
+      );
+    }
+
+    if (cleanRole.isEmpty) {
+      throw ArgumentError(
+        'Staff role cannot be empty.',
+      );
+    }
+
+    if (cleanRole.toLowerCase() == 'owner') {
+      throw ArgumentError(
+        'Staff cannot have Owner role.',
+      );
+    }
+
+    // =======================================================
+    // VERIFY CURRENT OWNER
+    // =======================================================
+
+    final currentUser =
+    await _cloudUser.loadCurrentUserData();
+
+    if (currentUser == null) {
+      throw Exception(
+        'Current owner session could not be verified. Please login again.',
+      );
+    }
+
+    final currentRole =
+        currentUser['role']
+            ?.toString()
+            .trim()
+            .toLowerCase() ??
+            '';
+
+    if (currentRole != 'owner') {
+      throw Exception(
+        'Only the Owner can update staff accounts.',
+      );
+    }
+
+    final shopId =
+        currentUser['shopId']
+            ?.toString()
+            .trim() ??
+            '';
+
+    if (shopId.isEmpty) {
+      throw Exception(
+        'Owner shop ID is missing. Please login again.',
+      );
+    }
+
+    ShopContextService.instance.setShop(
+      shopId,
+    );
+
+    // =======================================================
+    // GET OWNER FIREBASE ID TOKEN
+    // =======================================================
+
+    String? idToken;
+
+    // =======================================================
+    // WINDOWS
+    // =======================================================
+
+    if (!kIsWeb && Platform.isWindows) {
+      idToken =
+          _windowsAuth.idToken;
+
+      // If token is not available, restore Owner session.
+      if (idToken == null ||
+          idToken.trim().isEmpty) {
+        final restored =
+        await _windowsAuth.restoreSession();
+
+        if (restored == null) {
+          throw Exception(
+            'Firebase session expired. Please login again.',
+          );
+        }
+
+        idToken =
+            _windowsAuth.idToken;
+      }
+    }
+
+    // =======================================================
+    // ANDROID / IOS / WEB
+    // =======================================================
+
+    else {
+      final owner =
+          _firebaseAuth.currentUser;
+
+      if (owner == null) {
+        throw Exception(
+          'Owner Firebase session not found. Please login again.',
+        );
+      }
+
+      idToken =
+      await owner.getIdToken(true);
+    }
+
+    if (idToken == null ||
+        idToken.trim().isEmpty) {
+      throw Exception(
+        'Unable to get Owner Firebase authentication token.',
+      );
+    }
+
+    // =======================================================
+    // CALL CLOUD FUNCTION
+    // =======================================================
+
+    final response =
+    await http
+        .post(
+      Uri.parse(
+        _updateStaffUrl,
+      ),
+      headers: {
+        'Content-Type':
+        'application/json',
+        'Accept':
+        'application/json',
+        'Authorization':
+        'Bearer ${idToken.trim()}',
+      },
+      body: jsonEncode({
+        'staffUid':
+        cleanStaffUid,
+        'username':
+        cleanUsername,
+        'name':
+        cleanName,
+        'phoneNumber':
+        cleanPhone,
+        'role':
+        cleanRole,
+        if (isActive != null)
+          'isActive':
+          isActive,
+      }),
+    )
+        .timeout(
+      const Duration(
+        seconds: 30,
+      ),
+    );
+
+    debugPrint(
+      'updateStaffAccount status: '
+          '${response.statusCode}',
+    );
+
+    debugPrint(
+      'updateStaffAccount response: '
+          '${response.body}',
+    );
+
+    // =======================================================
+    // DECODE RESPONSE
+    // =======================================================
+
+    Map<String, dynamic> data =
+    <String, dynamic>{};
+
+    try {
+      final decoded =
+      jsonDecode(
+        response.body,
+      );
+
+      if (decoded is Map) {
+        data =
+        Map<String, dynamic>.from(
+          decoded,
+        );
+      }
+    } catch (_) {
+      // Invalid JSON will be handled below.
+    }
+
+    // =======================================================
+    // ERROR HANDLING
+    // =======================================================
+
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        data['success'] != true) {
+      throw Exception(
+        data['message']
+            ?.toString() ??
+            'Unable to update Staff account.',
+      );
+    }
+
+    // =======================================================
+    // READ RETURNED STAFF DATA
+    // =======================================================
+
+    Map<String, dynamic> staffData =
+    <String, dynamic>{};
+
+    final returnedStaff =
+    data['staff'];
+
+    if (returnedStaff is Map) {
+      staffData =
+      Map<String, dynamic>.from(
+        returnedStaff,
+      );
+    } else {
+      // Support response where Staff
+      // fields are returned directly.
+      staffData = data;
+    }
+
+    final returnedUid =
+    staffData['uid']
+        ?.toString()
+        .trim()
+        .isNotEmpty ==
+        true
+        ? staffData['uid']
+        .toString()
+        .trim()
+        : cleanStaffUid;
+
+    final returnedUsername =
+    staffData['username']
+        ?.toString()
+        .trim()
+        .isNotEmpty ==
+        true
+        ? staffData['username']
+        .toString()
+        .trim()
+        .toLowerCase()
+        : cleanUsername;
+
+    final returnedRole =
+    staffData['role']
+        ?.toString()
+        .trim()
+        .isNotEmpty ==
+        true
+        ? staffData['role']
+        .toString()
+        .trim()
+        : cleanRole;
+
+    final returnedPhone =
+        staffData['phoneNumber']
+            ?.toString()
+            .trim() ??
+            cleanPhone;
+
+    final returnedShopId =
+    staffData['shopId']
+        ?.toString()
+        .trim()
+        .isNotEmpty ==
+        true
+        ? staffData['shopId']
+        .toString()
+        .trim()
+        : shopId;
+
+    // =======================================================
+    // SUCCESS
+    // =======================================================
 
     return StaffAccountResult(
-      uid: staffUid,
-      username: cleanUsername,
-      role: cleanRole,
-      phoneNumber: cleanPhone,
-      shopId: cloudShopId,
+      uid: returnedUid,
+      username: returnedUsername,
+      role: returnedRole,
+      phoneNumber: returnedPhone,
+      shopId: returnedShopId,
     );
   }
 
   // =========================================================
-  // CREATE NEW OWNER / SHOP ACCOUNT
-  // Public Registration
+  // CREATE OWNER ACCOUNT
   // =========================================================
 
   Future<StaffAccountResult> createOwnerAccount({
@@ -333,17 +726,29 @@ class StaffAccountService {
     required String username,
     required String password,
     required String phoneNumber,
+    required String registrationAccessToken,
   }) async {
-    final cleanName = name.trim();
-    final cleanShopName = shopName.trim();
+    final cleanName =
+    name.trim();
+
+    final cleanShopName =
+    shopName.trim();
+
     final cleanUsername =
     username.trim().toLowerCase();
-    final cleanPassword = password.trim();
-    final cleanPhone = phoneNumber.trim();
 
-    // -------------------------------------------------------
+    final cleanPassword =
+        password;
+
+    final cleanPhone =
+    phoneNumber.trim();
+
+    final token =
+    registrationAccessToken.trim();
+
+    // =======================================================
     // VALIDATION
-    // -------------------------------------------------------
+    // =======================================================
 
     if (cleanName.isEmpty) {
       throw ArgumentError(
@@ -357,18 +762,11 @@ class StaffAccountService {
       );
     }
 
-    if (cleanUsername.isEmpty) {
-      throw ArgumentError(
-        'Username cannot be empty.',
-      );
-    }
-
     if (!RegExp(
       r'^[a-zA-Z0-9._-]{3,30}$',
     ).hasMatch(cleanUsername)) {
       throw ArgumentError(
-        'Username can contain only letters, numbers, '
-            'dot, underscore and hyphen.',
+        'Invalid username.',
       );
     }
 
@@ -386,398 +784,227 @@ class StaffAccountService {
       );
     }
 
-    // =======================================================
-    // WINDOWS OWNER REGISTRATION
-    // =======================================================
-
-    if (!kIsWeb && Platform.isWindows) {
-      return await _createOwnerAccountWindows(
-        name: cleanName,
-        shopName: cleanShopName,
-        username: cleanUsername,
-        password: cleanPassword,
-        phoneNumber: cleanPhone,
+    if (token.isEmpty) {
+      throw ArgumentError(
+        'Registration OTP verification is missing. Please verify OTP again.',
       );
     }
 
     // =======================================================
-    // ANDROID / NATIVE OWNER REGISTRATION
+    // CREATE OWNER VIA CLOUD FUNCTION
     // =======================================================
 
-    return await _createOwnerAccountNative(
-      name: cleanName,
-      shopName: cleanShopName,
-      username: cleanUsername,
-      password: cleanPassword,
-      phoneNumber: cleanPhone,
+    final response =
+    await http
+        .post(
+      Uri.parse(
+        _createOwnerUrl,
+      ),
+      headers: const {
+        'Content-Type':
+        'application/json',
+        'Accept':
+        'application/json',
+      },
+      body: jsonEncode({
+        'accessToken':
+        token,
+        'name':
+        cleanName,
+        'shopName':
+        cleanShopName,
+        'username':
+        cleanUsername,
+        'password':
+        cleanPassword,
+      }),
+    )
+        .timeout(
+      const Duration(
+        seconds: 30,
+      ),
     );
-  }
 
-  // =========================================================
-  // WINDOWS OWNER ACCOUNT
-  // =========================================================
+    debugPrint(
+      'createOwnerAccount status: '
+          '${response.statusCode}',
+    );
 
-  Future<StaffAccountResult> _createOwnerAccountWindows({
-    required String name,
-    required String shopName,
-    required String username,
-    required String password,
-    required String phoneNumber,
-  }) async {
-    String ownerUid;
+    debugPrint(
+      'createOwnerAccount response: '
+          '${response.body}',
+    );
 
-    // -------------------------------------------------------
-    // CREATE OR RECOVER FIREBASE ACCOUNT
-    // -------------------------------------------------------
+    Map<String, dynamic>? data;
 
     try {
-      final firebaseResult =
-      await _windowsAuth.createAccount(
-        username: username,
-        password: password,
+      final decoded =
+      jsonDecode(
+        response.body,
       );
 
-      final createdUid =
-      firebaseResult?.uid?.trim();
-
-      if (createdUid == null ||
-          createdUid.isEmpty) {
-        throw Exception(
-          'Firebase did not return Owner UID.',
-        );
+      if (decoded
+      is Map<String, dynamic>) {
+        data = decoded;
       }
+    } catch (_) {}
 
-      ownerUid = createdUid;
-
-      // -----------------------------------------------------
-      // IMPORTANT:
-      // createAccount() deliberately does not replace the
-      // current session.
-      //
-      // Login as new Owner so Firestore REST has the new
-      // Owner access token.
-      // -----------------------------------------------------
-
-      final ownerLogin =
-      await _windowsAuth.login(
-        username: username,
-        password: password,
+    if (response.statusCode == 409) {
+      throw Exception(
+        data?['message']?.toString() ??
+            'This account is already registered.',
       );
-
-      if (ownerLogin == null) {
-        throw Exception(
-          'Firebase account was created, but Owner login '
-              'could not be established.',
-        );
-      }
-    } catch (e) {
-      final message =
-      e.toString().toLowerCase();
-
-      final alreadyExists =
-          message.contains('email_exists') ||
-              message.contains('email exists') ||
-              message.contains('already exists');
-
-      if (!alreadyExists) {
-        rethrow;
-      }
-
-      // -----------------------------------------------------
-      // PREVIOUSLY CREATED ACCOUNT
-      // -----------------------------------------------------
-
-      final existingLogin =
-      await _windowsAuth.login(
-        username: username,
-        password: password,
-      );
-
-      if (existingLogin == null) {
-        throw Exception(
-          'This Owner account already exists, but login '
-              'failed. Please check the username and password.',
-        );
-      }
-
-      ownerUid =
-          existingLogin.uid.trim();
-
-      if (ownerUid.isEmpty) {
-        throw Exception(
-          'Existing Firebase account did not return a UID.',
-        );
-      }
     }
 
-    // -------------------------------------------------------
-    // SHOP ID
-    // -------------------------------------------------------
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300) {
+      throw Exception(
+        data?['message']?.toString() ??
+            'Owner account creation failed.',
+      );
+    }
+
+    final success =
+        data?['success'] == true;
+
+    if (!success) {
+      throw Exception(
+        data?['message']?.toString() ??
+            'Owner account creation failed.',
+      );
+    }
+
+    final uid =
+        data?['uid']
+            ?.toString()
+            .trim() ??
+            '';
+
+    final returnedUsername =
+        data?['username']
+            ?.toString()
+            .trim() ??
+            cleanUsername;
+
+    final returnedPhone =
+        data?['phoneNumber']
+            ?.toString()
+            .trim() ??
+            cleanPhone;
 
     final shopId =
-        'shop_$ownerUid';
+        data?['shopId']
+            ?.toString()
+            .trim() ??
+            '';
 
-    final now =
-    DateTime.now().toIso8601String();
+    final customToken =
+        data?['customToken']
+            ?.toString()
+            .trim() ??
+            '';
 
-    // -------------------------------------------------------
-    // USER DOCUMENT
-    // -------------------------------------------------------
-
-    final userData =
-    <String, dynamic>{
-      'uid': ownerUid,
-      'firebaseUid': ownerUid,
-      'shopId': shopId,
-      'name': name,
-      'username': username,
-      'phoneNumber': phoneNumber,
-      'role': 'Owner',
-      'isActive': true,
-      'createdAt': now,
-      'updatedAt': now,
-    };
-
-    // -------------------------------------------------------
-    // SHOP DOCUMENT
-    // -------------------------------------------------------
-
-    final shopData =
-    <String, dynamic>{
-      'shopId': shopId,
-      'ownerUid': ownerUid,
-      'ownerName': name,
-      'shopName': shopName,
-      'phoneNumber': phoneNumber,
-      'createdAt': now,
-      'updatedAt': now,
-      'isActive': true,
-    };
-
-    // -------------------------------------------------------
-    // VERIFY NEW OWNER SESSION
-    // -------------------------------------------------------
-
-    final token =
-        _windowsAuth.idToken;
-
-    if (token == null || token.isEmpty) {
+    if (uid.isEmpty) {
       throw Exception(
-        'Firebase Owner session was created, '
-            'but no access token is available.',
+        'Firebase UID was not returned.',
       );
     }
 
-    // -------------------------------------------------------
-    // USERS/{UID}
-    // -------------------------------------------------------
+    if (shopId.isEmpty) {
+      throw Exception(
+        'Shop ID was not returned.',
+      );
+    }
 
-    await _windowsFirestore.setDocument(
-      path: 'users/$ownerUid',
-      fields: _toFirestoreFields(
-        userData,
-      ),
-    );
+    // =======================================================
+    // ANDROID / IOS
+    // =======================================================
 
-    // -------------------------------------------------------
-    // SHOPS/{SHOP_ID}
-    // -------------------------------------------------------
+    if (!kIsWeb &&
+        !Platform.isWindows) {
+      if (customToken.isEmpty) {
+        throw Exception(
+          'Firebase custom token was not returned.',
+        );
+      }
 
-    await _windowsFirestore.setDocument(
-      path: 'shops/$shopId',
-      fields: _toFirestoreFields(
-        shopData,
-      ),
-    );
-
-    // -------------------------------------------------------
-    // SET SHOP CONTEXT
-    // -------------------------------------------------------
-
-    ShopContextService.instance.setShop(
-      shopId,
-    );
-
-    return StaffAccountResult(
-      uid: ownerUid,
-      username: username,
-      role: 'Owner',
-      phoneNumber: phoneNumber,
-      shopId: shopId,
-    );
-  }
-
-  // =========================================================
-  // ANDROID / NATIVE OWNER ACCOUNT
-  // =========================================================
-
-  Future<StaffAccountResult> _createOwnerAccountNative({
-    required String name,
-    required String shopName,
-    required String username,
-    required String password,
-    required String phoneNumber,
-  }) async {
-    final email =
-        '$username@lucknowifashion.app';
-
-    UserCredential credential;
-
-    // -------------------------------------------------------
-    // CREATE FIREBASE ACCOUNT
-    // -------------------------------------------------------
-
-    try {
-      credential =
+      final credential =
       await _firebaseAuth
-          .createUserWithEmailAndPassword(
-        email: email,
-        password: password,
+          .signInWithCustomToken(
+        customToken,
       );
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'email-already-in-use') {
-        // ---------------------------------------------------
-        // ACCOUNT WAS CREATED IN A PREVIOUS ATTEMPT
-        // ---------------------------------------------------
 
-        try {
-          credential =
-          await _firebaseAuth
-              .signInWithEmailAndPassword(
-            email: email,
-            password: password,
-          );
-        } on FirebaseAuthException catch (_) {
-          throw Exception(
-            'This Owner account already exists, but login '
-                'failed. Please check the username and password.',
-          );
-        }
-      } else if (e.code == 'weak-password') {
+      final signedUser =
+          credential.user;
+
+      if (signedUser == null) {
         throw Exception(
-          'Password must be at least 6 characters.',
+          'Firebase Owner session could not be created.',
         );
-      } else if (e.code == 'invalid-email') {
-        throw Exception(
-          'Invalid username.',
+      }
+
+      final userData =
+      <String, dynamic>{
+        'uid': uid,
+        'firebaseUid': uid,
+        'shopId': shopId,
+        'name': cleanName,
+        'username':
+        returnedUsername,
+        'phoneNumber':
+        returnedPhone,
+        'role': 'Owner',
+        'isActive': true,
+      };
+
+      ShopContextService.instance
+          .setShop(
+        shopId,
+      );
+
+      try {
+        await _cloudUser
+            .saveCurrentUserSession(
+          userData,
         );
-      } else {
-        throw Exception(
-          e.message ??
-              'Firebase Owner account creation failed.',
+      } catch (e) {
+        debugPrint(
+          'Owner session save warning: $e',
         );
       }
     }
 
-    // -------------------------------------------------------
-    // UID
-    // -------------------------------------------------------
+    // =======================================================
+    // WINDOWS
+    // =======================================================
 
-    final ownerUid =
-    credential.user?.uid.trim();
-
-    if (ownerUid == null ||
-        ownerUid.isEmpty) {
-      throw Exception(
-        'Firebase did not return Owner UID.',
+    if (!kIsWeb &&
+        Platform.isWindows) {
+      final login =
+      await _windowsAuth.login(
+        username:
+        cleanUsername,
+        password:
+        cleanPassword,
       );
-    }
 
-    // -------------------------------------------------------
-    // SHOP ID
-    // -------------------------------------------------------
+      if (login == null) {
+        throw Exception(
+          'Owner account was created, but Windows login could not be established.',
+        );
+      }
 
-    final shopId =
-        'shop_$ownerUid';
-
-    final now =
-    DateTime.now().toIso8601String();
-
-    // -------------------------------------------------------
-    // OWNER USER DOCUMENT
-    // -------------------------------------------------------
-
-    final userData =
-    <String, dynamic>{
-      'uid': ownerUid,
-      'firebaseUid': ownerUid,
-      'shopId': shopId,
-      'name': name,
-      'username': username,
-      'phoneNumber': phoneNumber,
-      'role': 'Owner',
-      'isActive': true,
-      'createdAt': now,
-      'updatedAt': now,
-    };
-
-    // -------------------------------------------------------
-    // SHOP DOCUMENT
-    // -------------------------------------------------------
-
-    final shopData =
-    <String, dynamic>{
-      'shopId': shopId,
-      'ownerUid': ownerUid,
-      'ownerName': name,
-      'shopName': shopName,
-      'phoneNumber': phoneNumber,
-      'createdAt': now,
-      'updatedAt': now,
-      'isActive': true,
-    };
-
-    // -------------------------------------------------------
-    // FIRESTORE USER
-    // -------------------------------------------------------
-
-    await _firestore
-        .collection('users')
-        .doc(ownerUid)
-        .set(
-      userData,
-      SetOptions(merge: true),
-    );
-
-    // -------------------------------------------------------
-    // FIRESTORE SHOP
-    // -------------------------------------------------------
-
-    await _firestore
-        .collection('shops')
-        .doc(shopId)
-        .set(
-      shopData,
-      SetOptions(merge: true),
-    );
-
-    // -------------------------------------------------------
-    // SET SHOP CONTEXT
-    // -------------------------------------------------------
-
-    ShopContextService.instance.setShop(
-      shopId,
-    );
-
-    // -------------------------------------------------------
-    // SAVE CLOUD SESSION
-    // -------------------------------------------------------
-
-    try {
-      await _cloudUser.saveCurrentUserSession(
-        userData,
-      );
-    } catch (e) {
-      debugPrint(
-        'Owner cloud session save warning: $e',
+      ShopContextService.instance
+          .setShop(
+        shopId,
       );
     }
 
     return StaffAccountResult(
-      uid: ownerUid,
-      username: username,
+      uid: uid,
+      username: returnedUsername,
       role: 'Owner',
-      phoneNumber: phoneNumber,
+      phoneNumber: returnedPhone,
       shopId: shopId,
     );
   }
@@ -792,7 +1019,8 @@ class StaffAccountService {
     final fields =
     <String, dynamic>{};
 
-    for (final entry in data.entries) {
+    for (final entry
+    in data.entries) {
       fields[entry.key] =
           _toFirestoreValue(
             entry.value,
@@ -801,10 +1029,6 @@ class StaffAccountService {
 
     return fields;
   }
-
-  // =========================================================
-  // FIRESTORE VALUE ENCODER
-  // =========================================================
 
   Map<String, dynamic> _toFirestoreValue(
       dynamic value,
@@ -823,19 +1047,22 @@ class StaffAccountService {
 
     if (value is int) {
       return {
-        'integerValue': value.toString(),
+        'integerValue':
+        value.toString(),
       };
     }
 
     if (value is double) {
       return {
-        'doubleValue': value,
+        'doubleValue':
+        value,
       };
     }
 
     if (value is num) {
       return {
-        'doubleValue': value.toDouble(),
+        'doubleValue':
+        value.toDouble(),
       };
     }
 
@@ -843,42 +1070,50 @@ class StaffAccountService {
       return {
         'arrayValue': {
           'values': value
-              .map(_toFirestoreValue)
+              .map(
+            _toFirestoreValue,
+          )
               .toList(),
         },
       };
     }
 
-    if (value is Map<String, dynamic>) {
+    if (value
+    is Map<String, dynamic>) {
       return {
         'mapValue': {
           'fields':
-          _toFirestoreFields(value),
+          _toFirestoreFields(
+            value,
+          ),
         },
       };
     }
 
     return {
-      'stringValue': value.toString(),
+      'stringValue':
+      value.toString(),
     };
   }
 
   // =========================================================
-  // CHECK CURRENT USER OWNER
+  // OWNER CHECK
   // =========================================================
 
   Future<bool> isCurrentUserOwner() async {
     final data =
-    await _cloudUser.loadCurrentUserData();
+    await _cloudUser
+        .loadCurrentUserData();
 
     return data?['role']
         ?.toString()
-        .trim() ==
-        'Owner';
+        .trim()
+        .toLowerCase() ==
+        'owner';
   }
 
   // =========================================================
-  // REQUIRE CURRENT SHOP ID
+  // CURRENT SHOP
   // =========================================================
 
   String requireCurrentShopId() {

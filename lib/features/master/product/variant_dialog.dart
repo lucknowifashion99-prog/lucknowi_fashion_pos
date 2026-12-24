@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../models/product_variant.dart';
-import '../../../providers/color_provider.dart';
-import '../../../providers/size_provider.dart';
+import 'package:lucknowi_fashion_pos/models/product_variant.dart';
+import 'package:lucknowi_fashion_pos/providers/color_provider.dart';
+import 'package:lucknowi_fashion_pos/providers/size_provider.dart';
 
 class VariantDialog extends StatefulWidget {
   final int productId;
@@ -13,8 +13,8 @@ class VariantDialog extends StatefulWidget {
   const VariantDialog({
     super.key,
     required this.productId,
-    this.variant,
     required this.onSave,
+    this.variant,
   });
 
   @override
@@ -22,7 +22,7 @@ class VariantDialog extends StatefulWidget {
 }
 
 class _VariantDialogState extends State<VariantDialog> {
-  final _formKey = GlobalKey<FormState>();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _skuController;
   late final TextEditingController _barcodeController;
@@ -33,39 +33,34 @@ class _VariantDialogState extends State<VariantDialog> {
   String? _selectedColor;
   String? _selectedSize;
 
+  bool _saving = false;
+
   @override
   void initState() {
     super.initState();
 
-    final variant = widget.variant;
-
     _skuController = TextEditingController(
-      text: variant?.sku ?? '',
+      text: widget.variant?.sku ?? '',
     );
 
     _barcodeController = TextEditingController(
-      text: variant?.barcode ?? '',
+      text: widget.variant?.barcode ?? '',
     );
 
     _purchasePriceController = TextEditingController(
-      text: variant?.purchasePrice.toString() ?? '',
+      text: widget.variant?.purchasePrice.toString() ?? '',
     );
 
     _sellingPriceController = TextEditingController(
-      text: variant?.sellingPrice.toString() ?? '',
+      text: widget.variant?.sellingPrice.toString() ?? '',
     );
 
     _stockController = TextEditingController(
-      text: variant?.stock.toString() ?? '0',
+      text: widget.variant?.stock.toString() ?? '',
     );
 
-    _selectedColor = variant?.color;
-    _selectedSize = variant?.size;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<ColorProvider>().loadColors();
-      context.read<SizeProvider>().loadSizes();
-    });
+    _selectedColor = widget.variant?.color;
+    _selectedSize = widget.variant?.size;
   }
 
   @override
@@ -75,15 +70,19 @@ class _VariantDialogState extends State<VariantDialog> {
     _purchasePriceController.dispose();
     _sellingPriceController.dispose();
     _stockController.dispose();
+
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_saving) return;
+
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    if (_selectedColor == null) {
+    if (_selectedColor == null ||
+        _selectedColor!.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please select color'),
@@ -92,7 +91,8 @@ class _VariantDialogState extends State<VariantDialog> {
       return;
     }
 
-    if (_selectedSize == null) {
+    if (_selectedSize == null ||
+        _selectedSize!.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please select size'),
@@ -101,50 +101,96 @@ class _VariantDialogState extends State<VariantDialog> {
       return;
     }
 
-    final variant = ProductVariant(
+    final double purchasePrice =
+        double.tryParse(
+          _purchasePriceController.text.trim(),
+        ) ??
+            0;
+
+    final double sellingPrice =
+        double.tryParse(
+          _sellingPriceController.text.trim(),
+        ) ??
+            0;
+
+    final int stock =
+        int.tryParse(
+          _stockController.text.trim(),
+        ) ??
+            0;
+
+    final ProductVariant variant = ProductVariant(
       id: widget.variant?.id,
       productId: widget.productId,
       sku: _skuController.text.trim(),
       barcode: _barcodeController.text.trim(),
-      color: _selectedColor!,
-      size: _selectedSize!,
-      purchasePrice:
-      double.tryParse(
-        _purchasePriceController.text.trim(),
-      ) ??
-          0,
-      sellingPrice:
-      double.tryParse(
-        _sellingPriceController.text.trim(),
-      ) ??
-          0,
-      stock:
-      int.tryParse(
-        _stockController.text.trim(),
-      ) ??
-          0,
+      color: _selectedColor!.trim(),
+      size: _selectedSize!.trim(),
+      purchasePrice: purchasePrice,
+      sellingPrice: sellingPrice,
+      stock: stock,
       image: widget.variant?.image,
       isActive: widget.variant?.isActive ?? true,
     );
 
-    widget.onSave(variant);
+    setState(() {
+      _saving = true;
+    });
 
-    Navigator.pop(context);
+    try {
+      debugPrint('======================================');
+      debugPrint('SAVE VARIANT START');
+      debugPrint('Product ID: ${variant.productId}');
+      debugPrint('SKU: ${variant.sku}');
+      debugPrint('Barcode: ${variant.barcode}');
+      debugPrint('Color: ${variant.color}');
+      debugPrint('Size: ${variant.size}');
+      debugPrint('Purchase Price: ${variant.purchasePrice}');
+      debugPrint('Selling Price: ${variant.sellingPrice}');
+      debugPrint('Stock: ${variant.stock}');
+      debugPrint('======================================');
+
+      await widget.onSave(variant);
+
+      debugPrint('VARIANT SAVED SUCCESSFULLY');
+
+      if (!mounted) return;
+
+      Navigator.of(context).pop();
+    } catch (e, stackTrace) {
+      debugPrint('======================================');
+      debugPrint('SAVE VARIANT ERROR');
+      debugPrint('$e');
+      debugPrint('$stackTrace');
+      debugPrint('======================================');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Failed to save variant:\n$e',
+          ),
+          duration: const Duration(seconds: 5),
+        ),
+      );
+
+      setState(() {
+        _saving = false;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors =
-        context.watch<ColorProvider>().colors;
-
-    final sizes =
-        context.watch<SizeProvider>().sizes;
-
-    final isEdit = widget.variant != null;
+    final colorProvider = context.watch<ColorProvider>();
+    final sizeProvider = context.watch<SizeProvider>();
 
     return AlertDialog(
       title: Text(
-        isEdit ? 'Edit Variant' : 'Add Variant',
+        widget.variant == null
+            ? 'Add Variant'
+            : 'Edit Variant',
       ),
       content: SizedBox(
         width: 500,
@@ -154,186 +200,198 @@ class _VariantDialogState extends State<VariantDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // COLOR
                 DropdownButtonFormField<String>(
                   initialValue: _selectedColor,
                   decoration: const InputDecoration(
                     labelText: 'Color',
-                    prefixIcon: Icon(
-                      Icons.palette,
-                    ),
                     border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.palette),
                   ),
-                  items: colors.map((color) {
+                  items: colorProvider.colors.map((color) {
                     return DropdownMenuItem<String>(
                       value: color.name,
                       child: Text(color.name),
                     );
                   }).toList(),
-                  onChanged: (value) {
+                  onChanged: _saving
+                      ? null
+                      : (value) {
                     setState(() {
                       _selectedColor = value;
                     });
                   },
                   validator: (value) {
-                    if (value == null) {
+                    if (value == null || value.trim().isEmpty) {
                       return 'Please select color';
                     }
                     return null;
                   },
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
 
-                // SIZE
                 DropdownButtonFormField<String>(
                   initialValue: _selectedSize,
                   decoration: const InputDecoration(
                     labelText: 'Size',
-                    prefixIcon: Icon(
-                      Icons.straighten,
-                    ),
                     border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.straighten),
                   ),
-                  items: sizes.map((size) {
+                  items: sizeProvider.sizes.map((size) {
                     return DropdownMenuItem<String>(
                       value: size.name,
                       child: Text(size.name),
                     );
                   }).toList(),
-                  onChanged: (value) {
+                  onChanged: _saving
+                      ? null
+                      : (value) {
                     setState(() {
                       _selectedSize = value;
                     });
                   },
                   validator: (value) {
-                    if (value == null) {
+                    if (value == null || value.trim().isEmpty) {
                       return 'Please select size';
                     }
                     return null;
                   },
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
 
-                // SKU
                 TextFormField(
                   controller: _skuController,
+                  enabled: !_saving,
                   decoration: const InputDecoration(
                     labelText: 'SKU',
-                    prefixIcon: Icon(
-                      Icons.qr_code_2,
-                    ),
+                    hintText: 'Enter SKU',
                     border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.qr_code_2),
                   ),
                   validator: (value) {
-                    if (value == null ||
-                        value.trim().isEmpty) {
+                    if (value == null || value.trim().isEmpty) {
                       return 'Please enter SKU';
                     }
                     return null;
                   },
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
 
-                // BARCODE
                 TextFormField(
                   controller: _barcodeController,
+                  enabled: !_saving,
                   decoration: const InputDecoration(
                     labelText: 'Barcode',
-                    prefixIcon: Icon(
-                      Icons.barcode_reader,
-                    ),
+                    hintText: 'Enter barcode',
                     border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.barcode_reader),
                   ),
                   validator: (value) {
-                    if (value == null ||
-                        value.trim().isEmpty) {
+                    if (value == null || value.trim().isEmpty) {
                       return 'Please enter barcode';
                     }
                     return null;
                   },
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
 
-                // PURCHASE PRICE
                 TextFormField(
                   controller: _purchasePriceController,
+                  enabled: !_saving,
                   keyboardType:
                   const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   decoration: const InputDecoration(
                     labelText: 'Purchase Price',
-                    prefixIcon: Icon(
-                      Icons.shopping_cart,
-                    ),
+                    hintText: '0.00',
                     border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.shopping_cart),
                   ),
                   validator: (value) {
-                    final price = double.tryParse(
-                      value?.trim() ?? '',
-                    );
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter purchase price';
+                    }
 
-                    if (price == null || price < 0) {
-                      return 'Enter valid purchase price';
+                    final price =
+                    double.tryParse(value.trim());
+
+                    if (price == null) {
+                      return 'Enter a valid price';
+                    }
+
+                    if (price < 0) {
+                      return 'Price cannot be negative';
                     }
 
                     return null;
                   },
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
 
-                // SELLING PRICE
                 TextFormField(
                   controller: _sellingPriceController,
+                  enabled: !_saving,
                   keyboardType:
                   const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   decoration: const InputDecoration(
                     labelText: 'Selling Price',
-                    prefixIcon: Icon(
-                      Icons.sell,
-                    ),
+                    hintText: '0.00',
                     border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.sell),
                   ),
                   validator: (value) {
-                    final price = double.tryParse(
-                      value?.trim() ?? '',
-                    );
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter selling price';
+                    }
 
-                    if (price == null || price < 0) {
-                      return 'Enter valid selling price';
+                    final price =
+                    double.tryParse(value.trim());
+
+                    if (price == null) {
+                      return 'Enter a valid price';
+                    }
+
+                    if (price < 0) {
+                      return 'Price cannot be negative';
                     }
 
                     return null;
                   },
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
 
-                // STOCK
                 TextFormField(
                   controller: _stockController,
+                  enabled: !_saving,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                    labelText: 'Opening Stock',
-                    prefixIcon: Icon(
-                      Icons.inventory,
-                    ),
+                    labelText: 'Stock',
+                    hintText: '0',
                     border: OutlineInputBorder(),
+                    prefixIcon: Icon(Icons.inventory_2),
                   ),
                   validator: (value) {
-                    final stock = int.tryParse(
-                      value?.trim() ?? '',
-                    );
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter stock';
+                    }
 
-                    if (stock == null || stock < 0) {
-                      return 'Enter valid stock';
+                    final stock =
+                    int.tryParse(value.trim());
+
+                    if (stock == null) {
+                      return 'Enter a valid stock number';
+                    }
+
+                    if (stock < 0) {
+                      return 'Stock cannot be negative';
                     }
 
                     return null;
@@ -346,16 +404,29 @@ class _VariantDialogState extends State<VariantDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () {
-            Navigator.pop(context);
+          onPressed: _saving
+              ? null
+              : () {
+            Navigator.of(context).pop();
           },
           child: const Text('Cancel'),
         ),
+
+        const SizedBox(width: 8),
+
         ElevatedButton.icon(
-          onPressed: _save,
-          icon: const Icon(Icons.save),
+          onPressed: _saving ? null : _save,
+          icon: _saving
+              ? const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+            ),
+          )
+              : const Icon(Icons.save),
           label: Text(
-            isEdit ? 'Update' : 'Save',
+            _saving ? 'Saving...' : 'Save',
           ),
         ),
       ],

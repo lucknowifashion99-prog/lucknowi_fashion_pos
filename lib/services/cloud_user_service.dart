@@ -24,33 +24,33 @@ class CloudUserService {
   final WindowsFirestoreRestService _windowsFirestore =
       WindowsFirestoreRestService.instance;
 
-  static const String _shopIdKey =
-      'cloud_shop_id';
+  static const String _shopIdKey = 'cloud_shop_id';
 
-  static const String _usernameKey =
-      'cloud_username';
+  static const String _usernameKey = 'cloud_username';
 
-  static const String _roleKey =
-      'cloud_role';
+  static const String _roleKey = 'cloud_role';
 
-  static const String _phoneKey =
-      'cloud_phone';
+  static const String _phoneKey = 'cloud_phone';
 
   // =========================================================
   // CURRENT FIREBASE UID
   // =========================================================
 
   String? get currentUid {
-    // Native Firebase
-    final nativeUid =
-        _auth.currentUser?.uid;
+    // -------------------------------------------------------
+    // NATIVE FIREBASE
+    // -------------------------------------------------------
 
-    if (nativeUid != null &&
-        nativeUid.isNotEmpty) {
+    final nativeUid = _auth.currentUser?.uid;
+
+    if (nativeUid != null && nativeUid.isNotEmpty) {
       return nativeUid;
     }
 
-    // Windows Firebase REST
+    // -------------------------------------------------------
+    // WINDOWS FIREBASE REST
+    // -------------------------------------------------------
+
     return _windowsAuth.currentUid;
   }
 
@@ -60,7 +60,7 @@ class CloudUserService {
 
   Future<Map<String, dynamic>?> loadCurrentUserData() async {
     // -------------------------------------------------------
-    // WINDOWS
+    // 1. WINDOWS FIREBASE REST SESSION
     // -------------------------------------------------------
 
     if (_windowsAuth.currentUid != null &&
@@ -69,58 +69,73 @@ class CloudUserService {
         _windowsAuth.idToken!.isNotEmpty) {
       try {
         final document =
-        await _windowsFirestore
-            .getCurrentUserDocument();
+        await _windowsFirestore.getCurrentUserDocument();
 
-        final rawFields =
-        document['fields'];
+        final rawFields = document['fields'];
 
-        if (rawFields is! Map) {
-          return null;
+        if (rawFields is Map) {
+          final fields =
+          Map<String, dynamic>.from(rawFields);
+
+          final data = _decodeFirestoreFields(fields);
+
+          if (data.isNotEmpty) {
+            return data;
+          }
         }
+      } catch (e) {
+        // ---------------------------------------------------
+        // IMPORTANT:
+        // Do NOT return null here.
+        //
+        // OTP/custom-token login may have a valid native
+        // Firebase session. So we continue below.
+        // ---------------------------------------------------
 
-        final fields =
-        Map<String, dynamic>.from(
-          rawFields,
+        // ignore: avoid_print
+        print(
+          'WINDOWS CLOUD USER LOAD WARNING: $e',
         );
-
-        return _decodeFirestoreFields(
-          fields,
-        );
-      } catch (_) {
-        return null;
       }
     }
 
     // -------------------------------------------------------
-    // ANDROID / NATIVE FIREBASE
+    // 2. NATIVE FIREBASE AUTH SESSION
     // -------------------------------------------------------
 
-    final user =
-        _auth.currentUser;
+    final user = _auth.currentUser;
 
-    if (user == null) {
-      return null;
+    if (user != null) {
+      try {
+        final snapshot = await _firestore
+            .collection('users')
+            .doc(user.uid)
+            .get();
+
+        if (snapshot.exists) {
+          final data = snapshot.data();
+
+          if (data != null && data.isNotEmpty) {
+            return data;
+          }
+        }
+      } catch (e) {
+        // ---------------------------------------------------
+        // Native Firebase lookup failed.
+        // ---------------------------------------------------
+
+        // ignore: avoid_print
+        print(
+          'NATIVE CLOUD USER LOAD WARNING: $e',
+        );
+      }
     }
 
-    final snapshot =
-    await _firestore
-        .collection('users')
-        .doc(user.uid)
-        .get();
+    // -------------------------------------------------------
+    // 3. NO VERIFIED FIREBASE USER
+    // -------------------------------------------------------
 
-    if (!snapshot.exists) {
-      return null;
-    }
-
-    final data =
-    snapshot.data();
-
-    if (data == null) {
-      return null;
-    }
-
-    return data;
+    return null;
   }
 
   // =========================================================
@@ -135,23 +150,19 @@ class CloudUserService {
     // First verify the authenticated Firebase user and read
     // shopId from users/{uid}.
 
-    final data =
-    await loadCurrentUserData();
+    final data = await loadCurrentUserData();
 
     final cloudShopId =
-    data?['shopId']
-        ?.toString()
-        .trim();
+    data?['shopId']?.toString().trim();
 
     if (cloudShopId != null &&
         cloudShopId.isNotEmpty) {
       // -----------------------------------------------------
-      // Save verified shop ID locally
+      // SAVE VERIFIED SHOP ID LOCALLY
       // -----------------------------------------------------
 
       final prefs =
-      await SharedPreferences
-          .getInstance();
+      await SharedPreferences.getInstance();
 
       await prefs.setString(
         _shopIdKey,
@@ -159,11 +170,12 @@ class CloudUserService {
       );
 
       // -----------------------------------------------------
-      // Update global shop context
+      // UPDATE GLOBAL SHOP CONTEXT
       // -----------------------------------------------------
 
-      ShopContextService.instance
-          .setShop(cloudShopId);
+      ShopContextService.instance.setShop(
+        cloudShopId,
+      );
 
       return cloudShopId;
     }
@@ -185,50 +197,40 @@ class CloudUserService {
       Map<String, dynamic> data,
       ) async {
     final prefs =
-    await SharedPreferences
-        .getInstance();
+    await SharedPreferences.getInstance();
 
     final shopId =
-    data['shopId']
-        ?.toString()
-        .trim();
+    data['shopId']?.toString().trim();
 
     final username =
-    data['username']
-        ?.toString()
-        .trim();
+    data['username']?.toString().trim();
 
     final role =
-    data['role']
-        ?.toString()
-        .trim();
+    data['role']?.toString().trim();
 
     final phone =
-    data['phoneNumber']
-        ?.toString()
-        .trim();
+    data['phoneNumber']?.toString().trim();
 
     // -------------------------------------------------------
     // SHOP ID
     // -------------------------------------------------------
 
-    if (shopId != null &&
-        shopId.isNotEmpty) {
+    if (shopId != null && shopId.isNotEmpty) {
       await prefs.setString(
         _shopIdKey,
         shopId,
       );
 
-      ShopContextService.instance
-          .setShop(shopId);
+      ShopContextService.instance.setShop(
+        shopId,
+      );
     }
 
     // -------------------------------------------------------
     // USERNAME
     // -------------------------------------------------------
 
-    if (username != null &&
-        username.isNotEmpty) {
+    if (username != null && username.isNotEmpty) {
       await prefs.setString(
         _usernameKey,
         username,
@@ -239,8 +241,7 @@ class CloudUserService {
     // ROLE
     // -------------------------------------------------------
 
-    if (role != null &&
-        role.isNotEmpty) {
+    if (role != null && role.isNotEmpty) {
       await prefs.setString(
         _roleKey,
         role,
@@ -251,8 +252,7 @@ class CloudUserService {
     // PHONE
     // -------------------------------------------------------
 
-    if (phone != null &&
-        phone.isNotEmpty) {
+    if (phone != null && phone.isNotEmpty) {
       await prefs.setString(
         _phoneKey,
         phone,
@@ -266,20 +266,14 @@ class CloudUserService {
 
   Future<String?> getSavedShopId() async {
     final prefs =
-    await SharedPreferences
-        .getInstance();
+    await SharedPreferences.getInstance();
 
     final shopId =
-    prefs.getString(
-      _shopIdKey,
-    );
+    prefs.getString(_shopIdKey);
 
     if (shopId != null &&
         shopId.trim().isNotEmpty) {
-      final cleanShopId =
-      shopId.trim();
-
-      return cleanShopId;
+      return shopId.trim();
     }
 
     return null;
@@ -291,12 +285,9 @@ class CloudUserService {
 
   Future<String?> getSavedUsername() async {
     final prefs =
-    await SharedPreferences
-        .getInstance();
+    await SharedPreferences.getInstance();
 
-    return prefs.getString(
-      _usernameKey,
-    );
+    return prefs.getString(_usernameKey);
   }
 
   // =========================================================
@@ -305,12 +296,9 @@ class CloudUserService {
 
   Future<String?> getSavedRole() async {
     final prefs =
-    await SharedPreferences
-        .getInstance();
+    await SharedPreferences.getInstance();
 
-    return prefs.getString(
-      _roleKey,
-    );
+    return prefs.getString(_roleKey);
   }
 
   // =========================================================
@@ -319,12 +307,9 @@ class CloudUserService {
 
   Future<String?> getSavedPhone() async {
     final prefs =
-    await SharedPreferences
-        .getInstance();
+    await SharedPreferences.getInstance();
 
-    return prefs.getString(
-      _phoneKey,
-    );
+    return prefs.getString(_phoneKey);
   }
 
   // =========================================================
@@ -333,24 +318,15 @@ class CloudUserService {
 
   Future<void> clearSession() async {
     final prefs =
-    await SharedPreferences
-        .getInstance();
+    await SharedPreferences.getInstance();
 
-    await prefs.remove(
-      _shopIdKey,
-    );
+    await prefs.remove(_shopIdKey);
 
-    await prefs.remove(
-      _usernameKey,
-    );
+    await prefs.remove(_usernameKey);
 
-    await prefs.remove(
-      _roleKey,
-    );
+    await prefs.remove(_roleKey);
 
-    await prefs.remove(
-      _phoneKey,
-    );
+    await prefs.remove(_phoneKey);
 
     // IMPORTANT:
     // Never leave previous shop active after logout.
@@ -364,69 +340,100 @@ class CloudUserService {
   Future<Map<String, dynamic>?> loadShopData(
       String shopId,
       ) async {
-    final cleanShopId =
-    shopId.trim();
+    final cleanShopId = shopId.trim();
 
     if (cleanShopId.isEmpty) {
       return null;
     }
 
-    final snapshot =
-    await _firestore
-        .collection('shops')
-        .doc(cleanShopId)
-        .get();
+    // -------------------------------------------------------
+    // WINDOWS
+    // -------------------------------------------------------
 
-    if (!snapshot.exists) {
-      return null;
+    if (_windowsAuth.currentUid != null &&
+        _windowsAuth.currentUid!.isNotEmpty &&
+        _windowsAuth.idToken != null &&
+        _windowsAuth.idToken!.isNotEmpty) {
+      try {
+        final document =
+        await _windowsFirestore.getDocument(
+          path: 'shops/$cleanShopId',
+        );
+
+        final rawFields = document['fields'];
+
+        if (rawFields is Map) {
+          return _decodeFirestoreFields(
+            Map<String, dynamic>.from(rawFields),
+          );
+        }
+      } catch (_) {
+        // Fall through to native Firebase.
+      }
     }
 
-    return snapshot.data();
+    // -------------------------------------------------------
+    // NATIVE FIREBASE
+    // -------------------------------------------------------
+
+    try {
+      final snapshot = await _firestore
+          .collection('shops')
+          .doc(cleanShopId)
+          .get();
+
+      if (!snapshot.exists) {
+        return null;
+      }
+
+      return snapshot.data();
+    } catch (_) {
+      return null;
+    }
   }
 
   // =========================================================
   // LOAD GENERAL SETTINGS
   // =========================================================
 
-  Future<Map<String, dynamic>?>
-  loadGeneralSettings(
+  Future<Map<String, dynamic>?> loadGeneralSettings(
       String shopId,
       ) async {
-    final cleanShopId =
-    shopId.trim();
+    final cleanShopId = shopId.trim();
 
     if (cleanShopId.isEmpty) {
       return null;
     }
 
-    final snapshot =
-    await _firestore
-        .collection('shops')
-        .doc(cleanShopId)
-        .collection('settings')
-        .doc('general')
-        .get();
+    try {
+      final snapshot = await _firestore
+          .collection('shops')
+          .doc(cleanShopId)
+          .collection('settings')
+          .doc('general')
+          .get();
 
-    if (!snapshot.exists) {
+      if (!snapshot.exists) {
+        return null;
+      }
+
+      return snapshot.data();
+    } catch (_) {
       return null;
     }
-
-    return snapshot.data();
   }
 
   // =========================================================
   // FIRESTORE REST DECODER
   // =========================================================
 
-  Map<String, dynamic>
-  _decodeFirestoreFields(
+  Map<String, dynamic> _decodeFirestoreFields(
       Map<String, dynamic> fields,
       ) {
     final result =
     <String, dynamic>{};
 
-    for (final entry
-    in fields.entries) {
+    for (final entry in fields.entries) {
       result[entry.key] =
           _decodeFirestoreValue(
             entry.value,
@@ -448,71 +455,75 @@ class CloudUserService {
     }
 
     final map =
-    Map<String, dynamic>.from(
-      value,
-    );
+    Map<String, dynamic>.from(value);
 
+    // -------------------------------------------------------
     // STRING
-    if (map.containsKey(
-      'stringValue',
-    )) {
+    // -------------------------------------------------------
+
+    if (map.containsKey('stringValue')) {
       return map['stringValue'];
     }
 
+    // -------------------------------------------------------
     // INTEGER
-    if (map.containsKey(
-      'integerValue',
-    )) {
+    // -------------------------------------------------------
+
+    if (map.containsKey('integerValue')) {
       return int.tryParse(
-        map['integerValue']
-            .toString(),
+        map['integerValue'].toString(),
       ) ??
           0;
     }
 
+    // -------------------------------------------------------
     // DOUBLE
-    if (map.containsKey(
-      'doubleValue',
-    )) {
+    // -------------------------------------------------------
+
+    if (map.containsKey('doubleValue')) {
       return double.tryParse(
-        map['doubleValue']
-            .toString(),
+        map['doubleValue'].toString(),
       ) ??
           0.0;
     }
 
+    // -------------------------------------------------------
     // BOOLEAN
-    if (map.containsKey(
-      'booleanValue',
-    )) {
+    // -------------------------------------------------------
+
+    if (map.containsKey('booleanValue')) {
       return map['booleanValue'];
     }
 
+    // -------------------------------------------------------
     // NULL
-    if (map.containsKey(
-      'nullValue',
-    )) {
+    // -------------------------------------------------------
+
+    if (map.containsKey('nullValue')) {
       return null;
     }
 
+    // -------------------------------------------------------
     // TIMESTAMP
-    if (map.containsKey(
-      'timestampValue',
-    )) {
+    // -------------------------------------------------------
+
+    if (map.containsKey('timestampValue')) {
       return map['timestampValue'];
     }
 
+    // -------------------------------------------------------
     // REFERENCE
-    if (map.containsKey(
-      'referenceValue',
-    )) {
+    // -------------------------------------------------------
+
+    if (map.containsKey('referenceValue')) {
       return map['referenceValue'];
     }
 
+    // -------------------------------------------------------
     // ARRAY
-    if (map.containsKey(
-      'arrayValue',
-    )) {
+    // -------------------------------------------------------
+
+    if (map.containsKey('arrayValue')) {
       final arrayData =
       map['arrayValue'];
 
@@ -522,9 +533,7 @@ class CloudUserService {
 
         if (values is List) {
           return values
-              .map(
-            _decodeFirestoreValue,
-          )
+              .map(_decodeFirestoreValue)
               .toList();
         }
       }
@@ -532,10 +541,11 @@ class CloudUserService {
       return [];
     }
 
+    // -------------------------------------------------------
     // MAP
-    if (map.containsKey(
-      'mapValue',
-    )) {
+    // -------------------------------------------------------
+
+    if (map.containsKey('mapValue')) {
       final mapData =
       map['mapValue'];
 

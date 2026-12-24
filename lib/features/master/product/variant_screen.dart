@@ -53,6 +53,10 @@ class _VariantScreenState extends State<VariantScreen> {
   // ADD VARIANT
   // =========================================================
 
+  // =========================================================
+// ADD VARIANT
+// =========================================================
+
   Future<void> _showAddDialog() async {
     final provider = context.read<ProductProvider>();
 
@@ -62,7 +66,68 @@ class _VariantScreenState extends State<VariantScreen> {
         return VariantDialog(
           productId: widget.product.id!,
           onSave: (variant) async {
-            await provider.addVariant(variant);
+            try {
+              await provider.addVariant(variant);
+
+              // Save successful
+              if (dialogContext.mounted) {
+                Navigator.pop(dialogContext);
+              }
+
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Variant saved successfully',
+                    ),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+              }
+            } catch (e) {
+              // -----------------------------------------
+              // DUPLICATE BARCODE
+              // -----------------------------------------
+              final error = e.toString().toLowerCase();
+
+              String message;
+
+              if (error.contains('barcode') &&
+                  (error.contains('already exists') ||
+                      error.contains('duplicate') ||
+                      error.contains('unique constraint'))) {
+                message =
+                'Barcode already exists. Please use a different barcode.';
+              }
+
+              // -----------------------------------------
+              // DUPLICATE SKU
+              // -----------------------------------------
+              else if (error.contains('sku') &&
+                  (error.contains('already exists') ||
+                      error.contains('duplicate') ||
+                      error.contains('unique constraint'))) {
+                message =
+                'SKU already exists. Please use a different SKU.';
+              }
+
+              // -----------------------------------------
+              // OTHER ERROR
+              // -----------------------------------------
+              else {
+                message =
+                'Unable to save variant. Please try again.';
+              }
+
+              if (!dialogContext.mounted) return;
+
+              ScaffoldMessenger.of(dialogContext).showSnackBar(
+                SnackBar(
+                  content: Text(message),
+                  backgroundColor: Colors.red,
+                ),
+              );
+            }
           },
         );
       },

@@ -172,7 +172,7 @@ class PurchaseRepository {
           'purchases',
           {
             'shopId': shopId,
-            'invoiceNumber':
+            'purchaseNumber':
             invoiceNumber.trim(),
             'supplierId': supplierId,
             'subtotal': subtotal,
@@ -382,7 +382,7 @@ class PurchaseRepository {
           'purchases',
           columns: [
             'id',
-            'invoiceNumber',
+            'purchaseNumber',
           ],
           where:
           'id = ? AND shopId = ?',
@@ -401,7 +401,7 @@ class PurchaseRepository {
 
         final invoiceNumber =
             purchaseResult.first[
-            'invoiceNumber']
+            'purchaseNumber']
                 ?.toString() ??
                 '-';
 

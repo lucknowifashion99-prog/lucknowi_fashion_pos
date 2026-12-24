@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../models/supplier.dart';
 import '../repositories/supplier_repository.dart';
+import '../services/master_data_cloud_sync_service.dart';
 
 class SupplierProvider extends ChangeNotifier {
   final SupplierRepository _repository =
   SupplierRepository();
+  final _cloudSync = MasterDataCloudSyncService.instance;
 
   List<Supplier> _suppliers = [];
 
@@ -50,6 +52,7 @@ class SupplierProvider extends ChangeNotifier {
     await _repository.insert(supplier);
 
     await loadSuppliers();
+    await _syncCloudSafely();
 
     return id;
   }
@@ -64,6 +67,7 @@ class SupplierProvider extends ChangeNotifier {
     await _repository.update(supplier);
 
     await loadSuppliers();
+    await _syncCloudSafely();
   }
 
   // =========================================================
@@ -71,7 +75,11 @@ class SupplierProvider extends ChangeNotifier {
   // =========================================================
 
   Future<void> deleteSupplier(int id) async {
-    await _repository.delete(id);
+    try {
+      await _cloudSync.deleteLocalRecord(table: 'suppliers', localId: id);
+    } catch (error) {
+      debugPrint('Supplier cloud delete failed: $error');
+    }
 
     await loadSuppliers();
   }
@@ -92,5 +100,13 @@ class SupplierProvider extends ChangeNotifier {
     await loadSuppliers();
 
     return migrated;
+  }
+
+  Future<void> _syncCloudSafely() async {
+    try {
+      await _cloudSync.syncAll();
+    } catch (error) {
+      debugPrint('Supplier cloud sync failed: $error');
+    }
   }
 }

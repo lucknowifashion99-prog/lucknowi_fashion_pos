@@ -18,6 +18,10 @@ class CategoryBrandCloudSyncResult {
   final int brandsDownloaded;
   final int uploadFailed;
   final int downloadFailed;
+  final int masterDataUploaded;
+  final int masterDataDownloaded;
+  final int masterDataFailed;
+  final List<String> errors;
 
   const CategoryBrandCloudSyncResult({
     required this.categoriesUploaded,
@@ -26,14 +30,20 @@ class CategoryBrandCloudSyncResult {
     required this.brandsDownloaded,
     required this.uploadFailed,
     required this.downloadFailed,
+    this.masterDataUploaded = 0,
+    this.masterDataDownloaded = 0,
+    this.masterDataFailed = 0,
+    this.errors = const [],
   });
 
   // Compatibility getters for CategoryScreen
   int get totalUploaded =>
-      categoriesUploaded + brandsUploaded;
+      categoriesUploaded + brandsUploaded + masterDataUploaded;
 
   int get totalDownloaded =>
-      categoriesDownloaded + brandsDownloaded;
+      categoriesDownloaded + brandsDownloaded + masterDataDownloaded;
+
+  int get totalFailed => uploadFailed + downloadFailed + masterDataFailed;
 }
 
 class CategoryBrandCloudSyncService {
@@ -76,6 +86,7 @@ class CategoryBrandCloudSyncService {
 
     int uploadFailed = 0;
     int downloadFailed = 0;
+    final errors = <String>[];
 
     print(
       'CATEGORY + BRAND CLOUD SYNC STARTED',
@@ -114,6 +125,7 @@ class CategoryBrandCloudSyncService {
           );
         } catch (e) {
           uploadFailed++;
+          errors.add('Category upload failed (${category.name}): $e');
 
           print(
             'Category Cloud Sync FAILED: '
@@ -124,6 +136,7 @@ class CategoryBrandCloudSyncService {
       }
     } catch (e) {
       uploadFailed++;
+      errors.add('Could not read local categories: $e');
 
       print(
         'Category Local Read Failed: $e',
@@ -163,6 +176,7 @@ class CategoryBrandCloudSyncService {
           );
         } catch (e) {
           uploadFailed++;
+          errors.add('Brand upload failed (${brand.name}): $e');
 
           print(
             'Brand Cloud Sync FAILED: '
@@ -173,6 +187,7 @@ class CategoryBrandCloudSyncService {
       }
     } catch (e) {
       uploadFailed++;
+      errors.add('Could not read local brands: $e');
 
       print(
         'Brand Local Read Failed: $e',
@@ -216,6 +231,7 @@ class CategoryBrandCloudSyncService {
           );
         } catch (e) {
           downloadFailed++;
+          errors.add('Category download failed ($name): $e');
 
           print(
             'Cloud Category Local Sync FAILED: $e',
@@ -224,6 +240,7 @@ class CategoryBrandCloudSyncService {
       }
     } catch (e) {
       downloadFailed++;
+      errors.add('Could not download categories: $e');
 
       print(
         'Cloud Categories Fetch Failed: $e',
@@ -267,6 +284,7 @@ class CategoryBrandCloudSyncService {
           );
         } catch (e) {
           downloadFailed++;
+          errors.add('Brand download failed ($name): $e');
 
           print(
             'Cloud Brand Local Sync FAILED: $e',
@@ -275,6 +293,7 @@ class CategoryBrandCloudSyncService {
       }
     } catch (e) {
       downloadFailed++;
+      errors.add('Could not download brands: $e');
 
       print(
         'Cloud Brands Fetch Failed: $e',
@@ -322,6 +341,7 @@ class CategoryBrandCloudSyncService {
       brandsDownloaded: brandsDownloaded,
       uploadFailed: uploadFailed,
       downloadFailed: downloadFailed,
+      errors: errors,
     );
   }
 
